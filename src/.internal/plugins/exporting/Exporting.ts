@@ -257,6 +257,16 @@ export interface IExportingSettings extends IEntitySettings {
 	xlsxOptions?: IExportingXLSXOptions;
 
 	/**
+	 * A library to write XLSX files with instead of the built-in one, e.g.
+	 * SheetJS for its features the built-in one doesn't have. Either the
+	 * library itself, or a function that loads it, called on first XLSX export.
+	 *
+	 * @see {@link https://docs.amcharts.com/v5/concepts/exporting/exporting-data/#using-sheetjs} for more info
+	 * @since 5.25.0
+	 */
+	xlsxLib?: any | (() => any | Promise<any>);
+
+	/**
 	 * CSV format options.
 	 */
 	csvOptions?: IExportingCSVOptions;
@@ -1654,15 +1664,30 @@ export class Exporting extends Entity {
 	 * @ignore
 	 */
 	private async _xlsx(): Promise<any> {
-		return await import(/* webpackChunkName: "xlsx" */ "../../bundled/xlsx");
+		return await import(/* webpackChunkName: "xlsx" */ "./xlsx");
 	}
 
 	/**
+	 * Returns the module that writes XLSX files: `xlsxLib` if set, otherwise
+	 * the built-in one. That follows the SheetJS API, write-only: functions it
+	 * doesn't support log a console warning.
+	 *
 	 * @ignore
 	 */
-	public getXLSXLib(): Promise<any> {
-		return this._xlsx();
+	public async getXLSXLib(): Promise<any> {
+		const lib = this.get("xlsxLib");
+		if (typeof lib == "function") {
+			if (this._xlsxLoader !== lib) {
+				this._xlsxLoader = lib;
+				this._xlsxLoaded = Promise.resolve(lib());
+			}
+			return this._xlsxLoaded;
+		}
+		return lib || this._xlsx();
 	}
+
+	private _xlsxLoader?: Function;
+	private _xlsxLoaded?: Promise<any>;
 
 	/**
 	 * ==========================================================================

@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "@amcharts/amcharts5",
-  "version": "5.24.1",
+  "version": "5.25.0",
   "author": "amCharts <contact@amcharts.com> (https://www.amcharts.com/)",
   "description": "JavaScript and TypeScript charts and maps: XY, pie, map, stock, Gantt, hierarchy, flow, radar and timeline charts, on canvas or as SVG",
   "homepage": "https://docs.amcharts.com/v5/",
@@ -71,7 +71,6 @@
     "d3-shape": "^3.0.0",
     "d3-voronoi-treemap": "^1.1.2",
     "flatpickr": "^4.6.13",
-    "markerjs2": "^2.29.4",
     "pdfmake": "~0.3.9",
     "polylabel": "^1.1.0",
     "seedrandom": "^3.0.5",

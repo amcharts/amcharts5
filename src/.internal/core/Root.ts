@@ -915,6 +915,15 @@ export class Root implements IDisposer {
 
 	public _tooltips: Array<Tooltip> = [];
 
+	/**
+	 * Plugins that keep content of their own for [[ChartSerializer]] to save,
+	 * such as an [[Annotator]]. Each one registers itself here, so the
+	 * serializer does not need to load it.
+	 *
+	 * @ignore
+	 */
+	public _serializedPlugins: Array<any> = [];
+
 	protected _htmlElementContainer: HTMLDivElement | undefined;
 	protected _htmlEnabledContainers: Container[] = [];
 
@@ -2394,8 +2403,14 @@ export class Root implements IDisposer {
 		setAttr(focusElement, "aria-expanded", ariaExpanded != null ? (ariaExpanded ? "true" : "false") : null);
 
 		let pressed: string | null = null;
-		if (role == "button" && toggles && ariaExpanded == null) {
-			pressed = (toggleKey == "disabled" ? !target.get("disabled") : !!target.get("active")) ? "true" : "false";
+		const ariaPressed = target.getPrivate("ariaPressed");
+		if (role == "button" && ariaExpanded == null) {
+			if (ariaPressed != null) {
+				pressed = ariaPressed ? "true" : "false";
+			}
+			else if (toggles) {
+				pressed = (toggleKey == "disabled" ? !target.get("disabled") : !!target.get("active")) ? "true" : "false";
+			}
 		}
 		setAttr(focusElement, "aria-pressed", pressed);
 		setAttr(focusElement, "aria-disabled", target.getPrivate("focusDisabled") ? "true" : null);
@@ -3680,14 +3695,15 @@ export class Root implements IDisposer {
 	public _removeHTMLContent(target: Container): void {
 		const htmlElementWrapper = target.getPrivate("htmlElementWrapper");
 		const htmlElement = target.getPrivate("htmlElement");
+		// removed from where it is: a plugin may have moved it (the annotator's text field)
 		if (htmlElementWrapper) {
-			this._htmlElementContainer!.removeChild(htmlElementWrapper);
+			$utils.removeElement(htmlElementWrapper);
 			target.removePrivate("htmlElement");
 			target.removePrivate("htmlElementWrapper");
 			target.removePrivate("wrapperContainer");
 		}
 		else if (htmlElement) {
-			this._htmlElementContainer!.removeChild(htmlElement);
+			$utils.removeElement(htmlElement);
 			target.removePrivate("htmlElement");
 			target.removePrivate("wrapperContainer");
 		}

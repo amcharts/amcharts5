@@ -354,7 +354,11 @@ module.exports = async (state) => {
 				// Themes are standalone bundles; each chunk intentionally inlines
 				// its base theme and shared helpers (e.g. DarkVariant), so the
 				// same theme module legitimately lands in multiple chunks.
-				ignore: [/\/\.internal\/themes\//],
+				//
+				// The annotator's editor (deps/annotator.js, loaded only when
+				// annotation mode opens) carries its own color picker, so that
+				// plugins/exporting.js keeps working without plugins/colorPicker.js.
+				ignore: [/\/\.internal\/themes\//, /\/\.internal\/plugins\/colorPicker\//],
 			}),
 			new $webpack.NormalModuleReplacementPlugin(/^\.\/Classes$/, "./Classes-script"),
 			new RemoveWeakErrors(),

@@ -27,6 +27,4 @@
 
 |Package|Copyright (c)|License|
 |-------|-------------|-------|
-|marker.js 2|Alan Mendelevich|[Linkware](https://github.com/ailon/markerjs2/blob/master/LICENSE)|
 |pdfmake|bpampuch|[MIT](https://github.com/bpampuch/pdfmake/blob/master/LICENSE)|
-|SheetJS|SheetJS LLC|[Apache-2.0](https://github.com/SheetJS/sheetjs/blob/master/LICENSE)|

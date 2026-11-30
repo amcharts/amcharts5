@@ -1260,6 +1260,29 @@ export class JsonParser {
 	async parse<E extends Entity>(object: unknown, settings: IParseSettings = {}): Promise<E> {
 		const state = new ParserState(settings.updateTargets, this._root, settings.resources, settings.trusted);
 
+		// Plugins with content of their own (an Annotator, say) are built after
+		// the chart, and only if their class can be loaded: without the plugin,
+		// the chart is built without them
+		let plugins: Array<any> = [];
+		if (isObject(object) && $type.isArray((object as any).plugins)) {
+			const { plugins: list, ...rest } = object as any;
+			object = rest;
+			const loaded = await Promise.all($array.map(list, async (plugin: any) => {
+				if (!isObject(plugin) || !$type.isString((plugin as any).type)) {
+					return false;
+				}
+				try {
+					await state.parseAsync(plugin);
+					return true;
+				}
+				catch (e) {
+					console.warn("JsonParser: " + (plugin as any).type + " is left out, as its plugin is not loaded.");
+					return false;
+				}
+			}));
+			plugins = list.filter((_plugin: any, index: number) => loaded[index]);
+		}
+
 		await state.parseAsync(object);
 
 		// Apply the top-level `root` config section to the `Root` object before
@@ -1286,6 +1309,13 @@ export class JsonParser {
 		}
 
 		state.afterParse();
+
+		$array.each(plugins, (config) => {
+			const plugin: any = state.parse(this._root, config, []);
+			if (plugin && plugin._parsedFor) {
+				plugin._parsedFor(output);
+			}
+		});
 
 		return output;
 	}

@@ -986,6 +986,14 @@ export interface ISpritePrivate extends IEntityPrivate {
 	focusDisabled?: boolean;
 
 	/**
+	 * Whether a button that is switched on and off by its own code (not by
+	 * `toggleKey`) is on: screen readers hear it as pressed or not pressed.
+	 *
+	 * @ignore
+	 */
+	ariaPressed?: boolean;
+
+	/**
 	 * If set to `true`, the element is transparent (and can't be hovered or
 	 * clicked) but can still take keyboard focus, e.g. focusable bullets of a
 	 * series too dense for them (`minBulletDistance`).
@@ -1881,7 +1889,7 @@ export abstract class Sprite extends Entity {
 			this.markDirtyAccessibility(true);
 		}
 
-		if (this.isPrivateDirty("focusDisabled")) {
+		if (this.isPrivateDirty("focusDisabled") || this.isPrivateDirty("ariaPressed")) {
 			this.markDirtyAccessibility();
 		}
 

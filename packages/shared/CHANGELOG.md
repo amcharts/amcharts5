@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.0] - 2026-11-30
+
+### Added
+- Annotator: rebuilt, with more tools, annotations pinned to the chart's data (they move and zoom with it), a movable toolbar, keyboard and screen reader support, and annotations saved by `ChartSerializer`. [More info](https://docs.amcharts.com/v5/concepts/exporting/annotator/).
+- Exporting: `xlsxLib` setting, to write XLSX files with SheetJS (or a function that loads it) instead of the built-in module.
+
+### Changed
+- Annotator: no longer uses marker.js 2, which is not a dependency anymore. `markerState`, `markerSettings`, `markerStyleSettings` and `getMarkerArea()` keep working, deprecated. Cancel is no longer shown and ESC saves; see `buttons` and `escapeAction`. [More info](https://docs.amcharts.com/v5/concepts/exporting/annotator/#upgrading-from-earlier-versions).
+- Exporting: XLSX files are written by amCharts' own module instead of SheetJS (about 149 KB smaller gzipped). `event.xlsx` and `getXLSXLib()` keep the SheetJS API for writing; reading and other formats log a console warning.
+
+
 ## [5.24.1] - 2026-11-26
 
 ### Changed

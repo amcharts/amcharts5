@@ -231,6 +231,21 @@ export class ChartSerializer extends Serializer {
 			}
 		});
 
+		// Plugins with content of their own, such as an Annotator. Only those
+		// that were created register, so nothing is loaded for this
+		const plugins: Array<any> = [];
+		$array.each(this.root._serializedPlugins, (plugin) => {
+			if (!plugin.isDisposed()) {
+				const config = plugin._serializeFor(source, this);
+				if (config) {
+					plugins.push(config);
+				}
+			}
+		});
+		if (plugins.length) {
+			result.plugins = plugins;
+		}
+
 		// Root settings/properties
 		if (this.get("includeRoot")) {
 			result.root = this._serializeRoot();
