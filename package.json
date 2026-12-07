@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "@amcharts/amcharts5",
-  "version": "5.25.0",
+  "version": "5.25.1",
   "author": "amCharts <contact@amcharts.com> (https://www.amcharts.com/)",
   "description": "JavaScript and TypeScript charts and maps: XY, pie, map, stock, Gantt, hierarchy, flow, radar and timeline charts, on canvas or as SVG",
   "homepage": "https://docs.amcharts.com/v5/",
@@ -60,8 +60,6 @@
     "@types/d3-sankey": "^0.11.1",
     "@types/d3-shape": "^3.0.0",
     "@types/geojson": "^7946.0.8",
-    "@types/polylabel": "^1.0.5",
-    "@types/svg-arc-to-cubic-bezier": "^3.2.0",
     "d3-array": "^3.0.0",
     "d3-chord": "^3.0.0",
     "d3-force": "^3.0.0",
@@ -70,11 +68,7 @@
     "d3-sankey": "^0.12.3",
     "d3-shape": "^3.0.0",
     "d3-voronoi-treemap": "^1.1.2",
-    "flatpickr": "^4.6.13",
     "pdfmake": "~0.3.9",
-    "polylabel": "^1.1.0",
-    "seedrandom": "^3.0.5",
-    "svg-arc-to-cubic-bezier": "^3.2.0",
     "tslib": "^2.2.0"
   },
   "resolutions": {
@@ -82,7 +76,6 @@
   },
   "devDependencies": {
     "@types/d3-array": "^3.0.0",
-    "@types/seedrandom": "^3.0.5",
     "ansi-colors": "^4.1.1",
     "core-js-builder": "^3.15.1",
     "cpr": "^3.0.1",

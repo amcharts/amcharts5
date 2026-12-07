@@ -7,10 +7,78 @@ import { ListTemplate } from "../../core/util/List";
 import { Polygon } from "../../core/render/Polygon";
 import { p50 } from "../../core/util/Percent";
 import { voronoiTreemap } from 'd3-voronoi-treemap';
-import seedrandom from "seedrandom/seedrandom.js";
 
 import * as $utils from "../../core/util/Utils";
 import * as $array from "../../core/util/Array";
+
+
+/**
+ * Returns a seeded random number generator, giving numbers in [0, 1).
+ *
+ * The ARC4-based generator of seedrandom 3.0.5 (Copyright 2019 David Bau,
+ * MIT license), ported so a seed gives the same numbers, and so the same
+ * layout, as before.
+ *
+ * @ignore
+ */
+export function seedRandom(seed: string): () => number {
+	const key: number[] = [];
+	let smear = 0;
+	for (let j = 0; j < seed.length; j++) {
+		smear ^= (key[j & 255] || 0) * 19;
+		key[j & 255] = 255 & (smear + seed.charCodeAt(j));
+	}
+	if (!key.length) {
+		key.push(0);
+	}
+
+	const s: number[] = [];
+	for (let i = 0; i < 256; i++) {
+		s[i] = i;
+	}
+	let si = 0;
+	let sj = 0;
+	for (let i = 0; i < 256; i++) {
+		const t = s[i];
+		sj = 255 & (sj + key[i % key.length] + t);
+		s[i] = s[sj];
+		s[sj] = t;
+	}
+	sj = 0;
+
+	const next = (count: number): number => {
+		let r = 0;
+		while (count--) {
+			si = 255 & (si + 1);
+			const t = s[si];
+			sj = 255 & (sj + t);
+			s[si] = s[sj];
+			s[sj] = t;
+			r = r * 256 + s[255 & (s[si] + t)];
+		}
+		return r;
+	}
+
+	// RC4-drop[256]
+	next(256);
+
+	return () => {
+		let n = next(6); // < 2^48
+		let d = 281474976710656; // 2^48
+		let x = 0;
+		while (n < 4503599627370496) { // 2^52
+			n = (n + x) * 256;
+			d *= 256;
+			x = next(1);
+		}
+		while (n >= 9007199254740992) { // 2^53
+			n /= 2;
+			d /= 2;
+			x >>>= 1;
+		}
+		return (n + x) / d;
+	};
+}
 
 
 export interface IVoronoiTreemapDataObject {
@@ -175,14 +243,14 @@ export class VoronoiTreemap extends Hierarchy {
 		if (node) {
 			if (this.get("shapeType") == "rectangle") {
 				if (this.isDirty("shapeType") || this._sizeDirty) {
-					this.voronoi.prng(seedrandom("X"));
+					this.voronoi.prng(seedRandom("X"));
 					this.voronoi.clip([[-width, -height], [-width, height], [width, height], [width, -height]])(node);
 					this._updateVisuals();
 				}
 			}
 			else {
 				if (this.isDirty("shapeType") || this.isDirty("cornerCount")) {
-					this.voronoi.prng(seedrandom("X"));
+					this.voronoi.prng(seedRandom("X"));
 					this.voronoi.clip(this.getCirclePolygon(1))(node);
 					this._updateVisuals();
 				}
@@ -190,7 +258,7 @@ export class VoronoiTreemap extends Hierarchy {
 		}
 
 		if ((this._valuesDirty || this.isDirty("selectedDataItem")) && node) {
-			this.voronoi.prng(seedrandom("X"));
+			this.voronoi.prng(seedRandom("X"));
 			this.voronoi(node);
 			this._updateVisuals();
 		}

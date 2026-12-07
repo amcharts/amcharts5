@@ -19,6 +19,7 @@ import { Color } from "../util/Color";
 import * as $math from "../util/Math";
 import * as $array from "../util/Array";
 import * as $utils from "../util/Utils";
+import { populateString } from "../util/PopulateString";
 
 
 export interface ITooltipSettings extends IContainerSettings {
@@ -234,31 +235,31 @@ export class Tooltip extends Container {
 		this._root._tooltips.push(this);
 	}
 
-	/**
-	 * Shown for a keyboard-focused element (`hoverOnFocus`): announced to
-	 * screen readers even without `readerAnnounce`.
-	 *
-	 * @ignore
-	 */
-	public _focusAnnounce: boolean = false;
+	protected _announceDp: IDisposer | undefined;
 
+	// Announced at the end of the frame, once the tooltip has its new text: a
+	// tooltip shared by several elements gets it after its data item changes
 	protected _handleReaderAnnouncement() {
-		if ((this.get("readerAnnounce") || this._focusAnnounce) && this.isVisibleDeep()) {
-			const text = this.label.getAccessibleText();
-			if (!this.get("readerAnnounce") && this._repeatsTargetLabel(text)) {
-				// The screen reader already reads it as the focused element's name
-				return;
-			}
-			this._root.readerAlert(text);
+		if (this.get("readerAnnounce") && !this._announceDp) {
+			this._announceDp = this._root.events.once("frameended", () => {
+				this._announceDp = undefined;
+				if (!this.isDisposed() && this.isVisibleDeep()) {
+					const text = this._accessibleText();
+					if (text) {
+						this._root.readerAlert(text);
+					}
+				}
+			});
 		}
 	}
 
-	protected _repeatsTargetLabel(text: string): boolean {
-		const target = this.get("tooltipTarget");
-		const focusElement = target && target.getPrivate("focusElement");
-		const label = focusElement && focusElement.dom.getAttribute("aria-label");
-		const normalize = (value: string) => $utils.stripTags(value).replace(/\s+/g, " ").trim().toLowerCase();
-		return label ? normalize(label) == normalize(text) : false;
+	// The tooltip's text as read out: values filled in, formatting removed
+	protected _accessibleText(): string {
+		const label = this.label;
+		const ariaLabel = this.get("labelAriaLabel", label.get("ariaLabel"));
+		const text = ariaLabel || this.get("labelText", label.get("text", ""));
+		const populated = label.get("populateText") ? populateString(label, text, true) : text;
+		return $utils.stripFormatTags($utils.stripTags(populated)).replace(/\s+/g, " ").trim();
 	}
 
 	/**
@@ -276,6 +277,10 @@ export class Tooltip extends Container {
 	 */
 	protected _dispose() {
 		super._dispose();
+		if (this._announceDp) {
+			this._announceDp.dispose();
+			this._announceDp = undefined;
+		}
 		$array.remove(this._root._tooltips, this);
 	}
 

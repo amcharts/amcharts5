@@ -6,7 +6,139 @@ import type { IGradient, IPattern } from "../backend/Renderer";
 import { Color } from "../../util/Color";
 import * as $array from "../../util/Array";
 import * as $math from "../../util/Math";
-import arcToBezier from 'svg-arc-to-cubic-bezier';
+
+
+/**
+ * A cubic Bézier curve segment.
+ *
+ * @ignore
+ */
+export interface ICubicCurve {
+	x1: number;
+	y1: number;
+	x2: number;
+	y2: number;
+	x: number;
+	y: number;
+}
+
+/**
+ * Converts an SVG elliptical arc, from (`px`, `py`) to (`cx`, `cy`), to cubic
+ * Bézier curves, one per quarter turn or less.
+ *
+ * Port of svg-arc-to-cubic-bezier 3.2.0 (Copyright Colin Meinke, ISC license).
+ *
+ * @ignore
+ */
+export function arcToBezier(px: number, py: number, cx: number, cy: number, rx: number, ry: number, xAxisRotation: number, largeArcFlag: number, sweepFlag: number): Array<ICubicCurve> {
+	const TAU = Math.PI * 2;
+
+	if (rx === 0 || ry === 0) {
+		return [];
+	}
+
+	const sinphi = Math.sin(xAxisRotation * TAU / 360);
+	const cosphi = Math.cos(xAxisRotation * TAU / 360);
+
+	const pxp = cosphi * (px - cx) / 2 + sinphi * (py - cy) / 2;
+	const pyp = -sinphi * (px - cx) / 2 + cosphi * (py - cy) / 2;
+
+	if (pxp === 0 && pyp === 0) {
+		return [];
+	}
+
+	rx = Math.abs(rx);
+	ry = Math.abs(ry);
+
+	const lambda = Math.pow(pxp, 2) / Math.pow(rx, 2) + Math.pow(pyp, 2) / Math.pow(ry, 2);
+	if (lambda > 1) {
+		rx *= Math.sqrt(lambda);
+		ry *= Math.sqrt(lambda);
+	}
+
+	// Center of the ellipse
+	const rxsq = Math.pow(rx, 2);
+	const rysq = Math.pow(ry, 2);
+	const pxpsq = Math.pow(pxp, 2);
+	const pypsq = Math.pow(pyp, 2);
+
+	let radicant = rxsq * rysq - rxsq * pypsq - rysq * pxpsq;
+	if (radicant < 0) {
+		radicant = 0;
+	}
+	radicant /= rxsq * pypsq + rysq * pxpsq;
+	radicant = Math.sqrt(radicant) * (largeArcFlag === sweepFlag ? -1 : 1);
+
+	const centerxp = radicant * rx / ry * pyp;
+	const centeryp = radicant * -ry / rx * pxp;
+
+	const centerx = cosphi * centerxp - sinphi * centeryp + (px + cx) / 2;
+	const centery = sinphi * centerxp + cosphi * centeryp + (py + cy) / 2;
+
+	const vx1 = (pxp - centerxp) / rx;
+	const vy1 = (pyp - centeryp) / ry;
+	const vx2 = (-pxp - centerxp) / rx;
+	const vy2 = (-pyp - centeryp) / ry;
+
+	const vectorAngle = (ux: number, uy: number, vx: number, vy: number) => {
+		const sign = ux * vy - uy * vx < 0 ? -1 : 1;
+		return sign * Math.acos($math.fitToRange(ux * vx + uy * vy, -1, 1));
+	};
+
+	let ang1 = vectorAngle(1, 0, vx1, vy1);
+	let ang2 = vectorAngle(vx1, vy1, vx2, vy2);
+
+	if (sweepFlag === 0 && ang2 > 0) {
+		ang2 -= TAU;
+	}
+	if (sweepFlag === 1 && ang2 < 0) {
+		ang2 += TAU;
+	}
+
+	// An angle of 90.0000000001 degrees would otherwise split into two curves
+	let ratio = Math.abs(ang2) / (TAU / 4);
+	if (Math.abs(1.0 - ratio) < 0.0000001) {
+		ratio = 1.0;
+	}
+
+	const segments = Math.max(Math.ceil(ratio), 1);
+	ang2 /= segments;
+
+	// From the unit circle to the ellipse
+	const mapX = (x: number, y: number) => cosphi * (x * rx) - sinphi * (y * ry) + centerx;
+	const mapY = (x: number, y: number) => sinphi * (x * rx) + cosphi * (y * ry) + centery;
+
+	const curves: Array<ICubicCurve> = [];
+
+	for (let i = 0; i < segments; i++) {
+		// A 90 degree arc uses the constant from
+		// http://spencermortensen.com/articles/bezier-circle
+		const a = ang2 === 1.5707963267948966 ? 0.551915024494 : ang2 === -1.5707963267948966 ? -0.551915024494 : 4 / 3 * Math.tan(ang2 / 4);
+
+		const x1 = Math.cos(ang1);
+		const y1 = Math.sin(ang1);
+		const x2 = Math.cos(ang1 + ang2);
+		const y2 = Math.sin(ang1 + ang2);
+
+		const c1x = x1 - y1 * a;
+		const c1y = y1 + x1 * a;
+		const c2x = x2 + y2 * a;
+		const c2y = y2 - x2 * a;
+
+		curves.push({
+			x1: mapX(c1x, c1y),
+			y1: mapY(c1x, c1y),
+			x2: mapX(c2x, c2y),
+			y2: mapY(c2x, c2y),
+			x: mapX(x2, y2),
+			y: mapY(x2, y2)
+		});
+
+		ang1 += ang2;
+	}
+
+	return curves;
+}
 
 
 /**
@@ -916,17 +1048,7 @@ export class GraphicsData {
 								cy += y;
 							}
 
-							const bs = arcToBezier({
-								px: x,
-								py: y,
-								rx: +args[i],
-								ry: +args[i + 1],
-								xAxisRotation: +args[i + 2],
-								largeArcFlag: assertBinary(+args[i + 3]),
-								sweepFlag: assertBinary(+args[i + 4]),
-								cx,
-								cy,
-							});
+							const bs = arcToBezier(x, y, cx, cy, +args[i], +args[i + 1], +args[i + 2], assertBinary(+args[i + 3]), assertBinary(+args[i + 4]));
 
 							$array.each(bs, (b) => {
 								this.bezierCurveTo(b.x1, b.y1, b.x2, b.y2, b.x, b.y);

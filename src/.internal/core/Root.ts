@@ -2425,19 +2425,28 @@ export class Root implements IDisposer {
 		if (!role && !target.get("focusable")) {
 			setAttr(focusElement, "aria-label", null);
 			if (!readerText) {
+				// Transparent, and laid over the element by `_positionFocusElement()`:
+				// screen readers that outline what they read (VoiceOver) outline the
+				// text, not its element
 				readerText = document.createElement("span");
 				readerText.className = "am5-reader-text";
 				const style = readerText.style;
 				style.position = "absolute";
-				style.width = "1px";
-				style.height = "1px";
+				style.left = "0";
+				style.top = "0";
 				style.overflow = "hidden";
-				style.whiteSpace = "nowrap";
-				style.clip = "rect(1px, 1px, 1px, 1px)";
+				style.color = "transparent";
+				// High Contrast would give it a color of its own
+				style.setProperty("forced-color-adjust", "none");
+				style.lineHeight = "1";
+				style.overflowWrap = "anywhere";
+				style.transformOrigin = "50% 50%";
+				style.userSelect = "none";
 				focusElement.insertBefore(readerText, focusElement.firstChild);
 			}
 			if (readerText.textContent !== labelText) {
 				readerText.textContent = labelText;
+				this._positionReaderText(target, readerText);
 			}
 		}
 		else {
@@ -2466,10 +2475,12 @@ export class Root implements IDisposer {
 		setAttr(focusElement, "aria-controls", target.get("ariaControls") || null);
 
 		// A description is text in a hidden element the focus element points to:
-		// screen readers read it after the label, but not on its own
+		// screen readers read it after the label, but not on its own.
+		// A tooltip shown on focus is the description, unless one is set
 		const ariaDescription = target.get("ariaDescription");
+		const text = ariaDescription ? populateString(target, ariaDescription, true) : this._focusTooltipText(target, labelText);
 		let description = <HTMLElement | null>focusElement.querySelector(".am5-description");
-		if (ariaDescription) {
+		if (text) {
 			if (!description) {
 				description = document.createElement("div");
 				description.className = "am5-description";
@@ -2477,7 +2488,6 @@ export class Root implements IDisposer {
 				description.hidden = true;
 				focusElement.appendChild(description);
 			}
-			const text = populateString(target, ariaDescription, true);
 			if (description.textContent !== text) {
 				description.textContent = text;
 			}
@@ -2489,6 +2499,30 @@ export class Root implements IDisposer {
 		}
 
 		this._updateFocusStatus(target, focusElement);
+	}
+
+	// The text of the tooltip a focusable element shows when focused
+	// (`hoverOnFocus`), as read out: values filled in, formatting removed. Empty
+	// when it repeats the element's label
+	protected _focusTooltipText(target: Sprite, labelText: string): string {
+		if (!target.get("focusable") || !target.get("hoverOnFocus")) {
+			return "";
+		}
+		const tooltip = target.getTooltip();
+		if (!tooltip) {
+			return "";
+		}
+		let text = tooltip.get("labelAriaLabel") || tooltip.get("labelText") || target.get("tooltipText");
+		if (text) {
+			text = $utils.stripFormatTags($utils.stripTags(populateString(target, text, true)));
+		}
+		else {
+			const html = target.get("tooltipHTML");
+			text = html ? $utils.htmlToText(populateString(target, html, true)) : "";
+		}
+		const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+		text = normalize(text);
+		return normalize(labelText).toLowerCase() == text.toLowerCase() ? "" : text;
 	}
 
 	// Whether the element can take focus and is a TAB stop: `tabindex` and
@@ -2732,6 +2766,60 @@ export class Root implements IDisposer {
 		focusElement.style.width = (width + padding * 2) + "px";
 		focusElement.style.height = (height + padding * 2) + "px";
 
+		const readerText = <HTMLElement | null>focusElement.querySelector(".am5-reader-text");
+		if (readerText) {
+			this._positionReaderText(target, readerText);
+		}
+	}
+
+	// A readable element's text is laid over the element: its size and angle,
+	// at a font size that fits in it
+	protected _positionReaderText(target: Sprite, readerText: HTMLElement): void {
+		const focusElement = readerText.parentElement;
+		if (!focusElement) {
+			return;
+		}
+		const bounds = target.get("isMeasured") ? target.localBounds() : target._display.getContentBounds();
+		const p0 = target.toGlobal({ x: bounds.left, y: bounds.top });
+		const p1 = target.toGlobal({ x: bounds.right, y: bounds.top });
+		const p2 = target.toGlobal({ x: bounds.right, y: bounds.bottom });
+		const p3 = target.toGlobal({ x: bounds.left, y: bounds.bottom });
+		const w = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+		const h = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+		const angle = Math.round(Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI * 100) / 100;
+		const cx = (p0.x + p2.x) / 2 - (parseFloat(focusElement.style.left) || 0);
+		const cy = (p0.y + p2.y) / 2 - (parseFloat(focusElement.style.top) || 0);
+
+		const style = readerText.style;
+		style.left = (cx - w / 2) + "px";
+		style.top = (cy - h / 2) + "px";
+		style.transform = angle ? "rotate(" + angle + "deg)" : "";
+
+		// The font size is worked out again only when the size or text changed
+		const key = Math.round(w) + "," + Math.round(h) + "," + readerText.textContent;
+		if (readerText.getAttribute("data-fit") !== key) {
+			readerText.setAttribute("data-fit", key);
+			style.width = w + "px";
+			style.height = h + "px";
+			if (!readerText.offsetWidth) {
+				// Not laid out (hidden): measured when it is shown
+				readerText.removeAttribute("data-fit");
+				return;
+			}
+			let low = 1;
+			let high = Math.max(1, Math.floor(h));
+			while (low < high) {
+				const size = Math.ceil((low + high) / 2);
+				style.fontSize = size + "px";
+				if (readerText.scrollHeight <= h + 1 && readerText.scrollWidth <= w + 1) {
+					low = size;
+				}
+				else {
+					high = size - 1;
+				}
+			}
+			style.fontSize = low + "px";
+		}
 	}
 
 	protected _getSpriteByFocusElement(target: any): Sprite | undefined {

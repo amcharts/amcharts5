@@ -4,7 +4,6 @@ import type { MapSeries } from "./MapSeries";
 import type { IGeoPoint } from "../../core/util/IGeoPoint";
 import type { IPoint } from "../../core/util/IPoint";
 import * as $mapUtils from "./MapUtils";
-import $polylabel from "polylabel";
 import { geoArea } from "d3-geo";
 
 export interface IMapPolygonSettings extends IGraphicsSettings {
@@ -161,7 +160,7 @@ export class MapPolygon extends Graphics {
 				}
 			}
 			if (coordinates) {
-				let center = $polylabel(coordinates as number[][][]);
+				let center = $mapUtils.polylabel(coordinates as number[][][]);
 				return { longitude: center[0], latitude: center[1] };
 			}
 		}

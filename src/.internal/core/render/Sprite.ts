@@ -1837,22 +1837,14 @@ export abstract class Sprite extends Entity {
 		if (this.isDirty("hoverOnFocus")) {
 			if (this.get("hoverOnFocus")) {
 				this._focusDp = new MultiDisposer([
+					// The tooltip's text is read as the focus element's description
 					events.on("focus", () => {
 						// TODO: proper hover, not just tooltip
-						// A tooltip brought up by keyboard focus is read out
-						const tooltip = this.getTooltip();
-						if (tooltip) {
-							tooltip._focusAnnounce = true;
-						}
 						this.showTooltip();
 					}),
 
 					events.on("blur", () => {
 						// TODO: proper hover, not just tooltip
-						const tooltip = this.getTooltip();
-						if (tooltip) {
-							tooltip._focusAnnounce = false;
-						}
 						this.hideTooltip();
 					})]);
 			}
@@ -1893,7 +1885,7 @@ export abstract class Sprite extends Entity {
 			this.markDirtyAccessibility();
 		}
 
-		if (this.isDirty("role") || this.isDirty("ariaLive") || this.isDirty("ariaChecked") || this.isDirty("ariaCurrent") || this.isDirty("ariaSelected") || this.isDirty("ariaExpanded") || this.isDirty("ariaHidden") || this.isDirty("ariaOrientation") || this.isDirty("ariaValueNow") || this.isDirty("ariaValueMin") || this.isDirty("ariaValueMax") || this.isDirty("ariaValueText") || this.isDirty("ariaLabel") || this.isDirty("ariaControls") || this.isDirty("ariaDescription")) {
+		if (this.isDirty("role") || this.isDirty("ariaLive") || this.isDirty("ariaChecked") || this.isDirty("ariaCurrent") || this.isDirty("ariaSelected") || this.isDirty("ariaExpanded") || this.isDirty("ariaHidden") || this.isDirty("ariaOrientation") || this.isDirty("ariaValueNow") || this.isDirty("ariaValueMin") || this.isDirty("ariaValueMax") || this.isDirty("ariaValueText") || this.isDirty("ariaLabel") || this.isDirty("ariaControls") || this.isDirty("ariaDescription") || this.isDirty("hoverOnFocus") || this.isDirty("tooltipText") || this.isDirty("tooltipHTML")) {
 			// display.accessibility.ariaLabel = populateString(this, this.get("ariaLabel", ""));
 			// @todo make sure ariaLabel gets populated in Root
 			this.markDirtyAccessibility();

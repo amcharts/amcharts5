@@ -394,3 +394,186 @@ export function altitudeProjector(projection: GeoProjection, skipHidden: boolean
 // these up by name rather than importing the map module
 registry.geometryFunctions["GeoRectangle"] = (args: any) => getGeoRectangle(args.north, args.east, args.south, args.west);
 registry.geometryFunctions["GeoCircle"] = (args: any) => getGeoCircle(args.geoPoint, args.radius);
+
+
+interface IPolylabelCell {
+	x: number;
+	y: number;
+	h: number;
+	d: number;
+	max: number;
+}
+
+/**
+ * Finds a polygon's pole of inaccessibility: the point inside it that is the
+ * farthest from its outline, where a label fits best.
+ *
+ * `polygon` is an outer ring followed by any holes, as `[x, y]` points.
+ *
+ * Port of polylabel 1.1.0 and the tinyqueue 2.0.3 it uses (Copyright Mapbox,
+ * ISC license; Copyright Vladimir Agafonkin, ISC license).
+ *
+ * @ignore
+ */
+export function polylabel(polygon: Array<Array<Array<number>>>, precision: number = 1.0): Array<number> {
+	// Bounding box of the outer ring
+	let minX = 0;
+	let minY = 0;
+	let maxX = 0;
+	let maxY = 0;
+	const outer = polygon[0];
+	for (let i = 0; i < outer.length; i++) {
+		const p = outer[i];
+		if (!i || p[0] < minX) minX = p[0];
+		if (!i || p[1] < minY) minY = p[1];
+		if (!i || p[0] > maxX) maxX = p[0];
+		if (!i || p[1] > maxY) maxY = p[1];
+	}
+
+	const width = maxX - minX;
+	const height = maxY - minY;
+	const cellSize = Math.min(width, height);
+	let h = cellSize / 2;
+
+	if (cellSize === 0) {
+		return [minX, minY];
+	}
+
+	const makeCell = (x: number, y: number, h: number): IPolylabelCell => {
+		const d = polylabelDistance(x, y, polygon);
+		return { x, y, h, d, max: d + h * Math.SQRT2 };
+	};
+
+	// A priority queue (binary heap) of cells, the one that may hold the
+	// farthest point first
+	const queue: Array<IPolylabelCell> = [];
+
+	const push = (cell: IPolylabelCell) => {
+		let pos = queue.length;
+		queue.push(cell);
+		while (pos > 0) {
+			const parent = (pos - 1) >> 1;
+			const current = queue[parent];
+			if (current.max - cell.max >= 0) break;
+			queue[pos] = current;
+			pos = parent;
+		}
+		queue[pos] = cell;
+	};
+
+	const pop = (): IPolylabelCell => {
+		const top = queue[0];
+		const bottom = queue.pop()!;
+		const length = queue.length;
+		if (length > 0) {
+			const halfLength = length >> 1;
+			let pos = 0;
+			while (pos < halfLength) {
+				let left = (pos << 1) + 1;
+				let best = queue[left];
+				const right = left + 1;
+				if (right < length && best.max - queue[right].max < 0) {
+					left = right;
+					best = queue[right];
+				}
+				if (bottom.max - best.max >= 0) break;
+				queue[pos] = best;
+				pos = left;
+			}
+			queue[pos] = bottom;
+		}
+		return top;
+	};
+
+	// Cover the polygon with cells
+	for (let x = minX; x < maxX; x += cellSize) {
+		for (let y = minY; y < maxY; y += cellSize) {
+			push(makeCell(x + h, y + h, h));
+		}
+	}
+
+	// The centroid is the first best guess
+	let area = 0;
+	let cx = 0;
+	let cy = 0;
+	for (let i = 0, len = outer.length, j = len - 1; i < len; j = i++) {
+		const a = outer[i];
+		const b = outer[j];
+		const f = a[0] * b[1] - b[0] * a[1];
+		cx += (a[0] + b[0]) * f;
+		cy += (a[1] + b[1]) * f;
+		area += f * 3;
+	}
+	let bestCell = area === 0 ? makeCell(outer[0][0], outer[0][1], 0) : makeCell(cx / area, cy / area, 0);
+
+	// For rectangles
+	const boxCell = makeCell(minX + width / 2, minY + height / 2, 0);
+	if (boxCell.d > bestCell.d) {
+		bestCell = boxCell;
+	}
+
+	while (queue.length) {
+		const cell = pop();
+
+		if (cell.d > bestCell.d) {
+			bestCell = cell;
+		}
+
+		// Split the cell in four, unless it can't hold a better point
+		if (cell.max - bestCell.d <= precision) continue;
+
+		h = cell.h / 2;
+		push(makeCell(cell.x - h, cell.y - h, h));
+		push(makeCell(cell.x + h, cell.y - h, h));
+		push(makeCell(cell.x - h, cell.y + h, h));
+		push(makeCell(cell.x + h, cell.y + h, h));
+	}
+
+	return [bestCell.x, bestCell.y];
+}
+
+/**
+ * Signed distance from a point to a polygon's outline, negative outside it.
+ */
+function polylabelDistance(x: number, y: number, polygon: Array<Array<Array<number>>>): number {
+	let inside = false;
+	let minDistSq = Infinity;
+
+	for (let k = 0; k < polygon.length; k++) {
+		const ring = polygon[k];
+
+		for (let i = 0, len = ring.length, j = len - 1; i < len; j = i++) {
+			const a = ring[i];
+			const b = ring[j];
+
+			if ((a[1] > y !== b[1] > y) && (x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0])) {
+				inside = !inside;
+			}
+
+			// Squared distance to the segment
+			let sx = a[0];
+			let sy = a[1];
+			let dx = b[0] - sx;
+			let dy = b[1] - sy;
+
+			if (dx !== 0 || dy !== 0) {
+				const t = ((x - sx) * dx + (y - sy) * dy) / (dx * dx + dy * dy);
+				if (t > 1) {
+					sx = b[0];
+					sy = b[1];
+				}
+				else if (t > 0) {
+					sx += dx * t;
+					sy += dy * t;
+				}
+			}
+
+			dx = x - sx;
+			dy = y - sy;
+
+			minDistSq = Math.min(minDistSq, dx * dx + dy * dy);
+		}
+	}
+
+	return minDistSq === 0 ? 0 : (inside ? 1 : -1) * Math.sqrt(minDistSq);
+}

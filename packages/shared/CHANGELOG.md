@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.1] - 2026-12-07
+
+### Changed
+- DateRangeSelector: own date pickers instead of Flatpickr, which is not a dependency anymore; usable with the keyboard and screen readers. [More info](https://docs.amcharts.com/v5/charts/stock/toolbar/date-range-selector/).
+- `polylabel`, `seedrandom` and `svg-arc-to-cubic-bezier` are not dependencies anymore. amCharts now includes ports of them, credited in LICENSE-3RD-PARTY.md, with the same results.
+- Accessibility: the tooltip shown on focus (`hoverOnFocus`) is read as the element's description, after its label, not as an alert that cut off what the screen reader was reading.
+
+### Fixed
+- Accessibility: `readerAnnounce` read a shared tooltip's previous text, and formatting codes such as `[bold]`.
+- Accessibility: VoiceOver's outline of a readable element (e.g. an axis title with `ariaLabel`) has the element's size and rotation.
+
+
 ## [5.25.0] - 2026-11-30
 
 ### Added

@@ -12,13 +12,13 @@
 |d3-sankey|Mike Bostock|[BSD-3-Clause](https://github.com/d3/d3-sankey/blob/master/LICENSE)|
 |d3-shape|Mike Bostock|[ISC](https://github.com/d3/d3-shape/blob/main/LICENSE)|
 |d3-voronoi-treemap|LEBEAU Franck|[BSD-3-Clause](https://github.com/Kcnarf/d3-voronoi-treemap/blob/master/LICENSE)|
-|flatpickr|Gregory Petrosyan|[MIT](https://github.com/flatpickr/flatpickr/blob/master/LICENSE.md)|
 |fmin|Ben Frederickson|[BSD-3-Clause](https://github.com/benfred/fmin/blob/master/LICENSE)|
 |PixiJS|Mathew Groves, Chad Engler|[MIT](https://github.com/pixijs/pixijs/blob/dev/LICENSE)|
 |polylabel|Mapbox|[ISC](https://github.com/mapbox/polylabel/blob/master/LICENSE)|
 |regression-js|Tom Alexander|[MIT](https://github.com/Tom-Alexander/regression-js/blob/master/LICENSE)|
 |seedrandom|David Bau|[MIT](https://github.com/davidbau/seedrandom#license)|
 |svg-arc-to-cubic-bezier|Colin Meinke|[ISC](https://github.com/colinmeinke/svg-arc-to-cubic-bezier/blob/master/LICENSE.md)|
+|tinyqueue|Vladimir Agafonkin|[ISC](https://github.com/mourner/tinyqueue/blob/master/LICENSE)|
 |tslib|Microsoft Corporation|[0BSD](https://github.com/microsoft/tslib/blob/main/LICENSE.txt)|
 |venn.js|Ben Frederickson|[MIT](https://github.com/benfred/venn.js/blob/master/LICENSE)|
 
