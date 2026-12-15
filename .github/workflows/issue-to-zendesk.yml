@@ -23,6 +23,8 @@ jobs:
           COMMENT_USER: ${{ github.event.comment.user.login }}
           COMMENT_URL: ${{ github.event.comment.html_url }}
         run: |
+          set -o pipefail
+
           # Convert markdown newlines to <br> for HTML rendering
           html_escape_newlines() {
             echo "$1" | sed 's/$/<br>/'
@@ -37,14 +39,14 @@ jobs:
               --arg extid "$ISSUE_NUMBER" \
               '{ticket: {subject: $subj, comment: {html_body: $body}, external_id: $extid, tags: ["github"]}}')
 
-            curl -v -X POST \
+            curl -sS --fail-with-body \
               "https://${ZD_SUBDOMAIN}.zendesk.com/api/v2/tickets.json" \
               -H "Content-Type: application/json" \
               -u "${ZD_EMAIL}/token:${ZD_TOKEN}" \
               -d "$PAYLOAD"
 
           elif [ "${{ github.event_name }}" = "issue_comment" ]; then
-            TICKET_ID=$(curl -v \
+            TICKET_ID=$(curl -sS --fail-with-body \
               "https://${ZD_SUBDOMAIN}.zendesk.com/api/v2/search.json?query=type:ticket+external_id:${ISSUE_NUMBER}" \
               -u "${ZD_EMAIL}/token:${ZD_TOKEN}" | jq -r '.results[0].id')
 
@@ -55,7 +57,7 @@ jobs:
                 --arg body "$BODY" \
                 '{ticket: {comment: {html_body: $body, public: true}}}')
 
-              curl -v -X PUT \
+              curl -sS --fail-with-body -X PUT \
                 "https://${ZD_SUBDOMAIN}.zendesk.com/api/v2/tickets/${TICKET_ID}.json" \
                 -H "Content-Type: application/json" \
                 -u "${ZD_EMAIL}/token:${ZD_TOKEN}" \
