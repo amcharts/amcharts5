@@ -488,11 +488,11 @@ export interface IExportingPDFOptions extends IExportingImageOptions {
 
 	/**
 	 * Horizontal alignment of the chart image on the page: `"left"`,
-	 * `"center"` or `"right"`.
+	 * `"center"` or `"right"`. `"middle"` is not supported by PDFs.
 	 *
 	 * @default "left"
 	 */
-	align?: "left" | "center" | "middle";
+	align?: "left" | "center" | "right" | "middle";
 
 	/**
 	 * Adds the URL of the page the chart was exported from.
@@ -757,7 +757,7 @@ export class Exporting extends Entity {
 	 * @param  customOptions  Format options, over the format's own options setting
 	 */
 	public async download(format: ExportingFormats, customOptions?: IExportingFormatOptions) {
-		const ext = format == "pdfdata" ? "pdf" : format;
+		const ext = format == "pdfdata" ? "pdf" : (format == "canvas" ? "png" : format);
 		const fileName = this.get("filePrefix", "chart") + "." + ext;
 		const options = this._getFormatOptions(format, customOptions);
 		this.events.dispatch("downloadstarted", {
@@ -810,6 +810,10 @@ export class Exporting extends Entity {
 			case "jpg":
 				this._root._runTickerNow();
 				promise = this.exportImage(format, options);
+				break;
+			case "canvas":
+				this._root._runTickerNow();
+				promise = this.exportCanvas(options);
 				break;
 			case "svg":
 				this._root._runTickerNow();
@@ -2503,8 +2507,8 @@ export class Exporting extends Entity {
 		}, this._root.nonce);
 
 		// Replace title?
-		let originalTitle: string;
-		if (title && document && document.title) {
+		let originalTitle: string | undefined;
+		if (title) {
 			originalTitle = document.title;
 			document.title = title;
 		}
@@ -2545,7 +2549,7 @@ export class Exporting extends Entity {
 			rule2.dispose();
 
 			// Restore title
-			if (originalTitle) {
+			if (originalTitle !== undefined) {
 				document.title = originalTitle;
 			}
 

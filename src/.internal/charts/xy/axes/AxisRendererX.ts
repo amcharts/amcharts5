@@ -6,11 +6,16 @@ import type { Graphics } from "../../../core/render/Graphics";
 import type { Tooltip } from "../../../core/render/Tooltip";
 import type { Template } from "../../../core/util/Template";
 import type { AxisBullet } from "./AxisBullet";
+import type { Axis } from "./Axis";
+import type { CategoryAxis } from "./CategoryAxis";
+import type { IDisposer } from "../../../core/util/Disposer";
 
 import { AxisRenderer, IAxisRendererSettings, IAxisRendererPrivate } from "./AxisRenderer";
 import { p100 } from "../../../core/util/Percent";
 import { Rectangle } from "../../../core/render/Rectangle";
 
+import { setFit } from "../../../core/util/Fit";
+import * as $math from "../../../core/util/Math";
 import * as $type from "../../../core/util/Type";
 import * as $utils from "../../../core/util/Utils";
 
@@ -31,6 +36,51 @@ export interface IAxisRendererXSettings extends IAxisRendererSettings {
 	 * @default false
 	 */
 	inside?: boolean;
+
+	/**
+	 * What `autoLabels` does when there is no room for all labels side by side:
+	 *
+	 * * `"hide"` - hides some of the labels.
+	 * * `"rotate"` - rotates the labels by `autoLabelRotation`.
+	 * * `"stagger"` - moves every other label to a second row, by
+	 *   `autoLabelStaggerShift`. Its tick, if ticks are visible, gets longer by
+	 *   as much.
+	 * * `"wrap"` - wraps the labels to the width of their category, without
+	 *   breaking words. If `oversizedBehavior` is set on the labels, that is
+	 *   applied to them at this width instead.
+	 *
+	 * Labels that still don't fit are hidden. Labels go back to a single line
+	 * once they fit again. While the axis is being zoomed or panned, they change
+	 * only when it stops.
+	 *
+	 * Works only on a [[CategoryAxis]] with `autoLabels` set to `true`. Does
+	 * nothing for labels inside the plot area, labels with their own `rotation`,
+	 * and labels of axis ranges.
+	 *
+	 * @default "hide"
+	 * @since 5.25.2
+	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/#rotating-staggering-or-wrapping-labels} for more info
+	 */
+	autoLabelBehavior?: "hide" | "rotate" | "stagger" | "wrap";
+
+	/**
+	 * Angle in degrees for labels rotated by `autoLabelBehavior: "rotate"`.
+	 *
+	 * @default -45
+	 * @since 5.25.2
+	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/#rotating-staggering-or-wrapping-labels} for more info
+	 */
+	autoLabelRotation?: number;
+
+	/**
+	 * How far, in pixels, `autoLabelBehavior: "stagger"` moves labels to the
+	 * second row, and how much longer it makes their ticks. If not set, the
+	 * height of the tallest label in view.
+	 *
+	 * @since 5.25.2
+	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/#rotating-staggering-or-wrapping-labels} for more info
+	 */
+	autoLabelStaggerShift?: number;
 }
 
 export interface IAxisRendererXPrivate extends IAxisRendererPrivate {
@@ -72,6 +122,251 @@ export class AxisRendererX extends AxisRenderer {
 			display.moveTo(0, 0);
 			display.lineTo(graphics.width(), 0);
 		});
+	}
+
+	// `autoLabelBehavior`: labels were rotated or staggered at least once
+	protected _labelsPlaced: boolean = false;
+	// the zoom the label mode was chosen at, the last zoom seen, and when it changed
+	protected _labelModeView?: string;
+	protected _labelView?: string;
+	protected _labelViewMoved: number = 0;
+	protected _labelModeTimer?: IDisposer;
+	protected _labelShift: number = 0;
+	// the tallest label when flat
+	protected _labelTallest: number = 0;
+	// the width labels are wrapped to, and the axis length it was chosen at
+	protected _labelWrap: number = 0;
+	protected _labelWrapLength: number = 0;
+
+	public _beforeChanged() {
+		super._beforeChanged();
+		const placing = this.isDirty("autoLabelBehavior") || this.isDirty("autoLabelRotation") || this.isDirty("autoLabelStaggerShift");
+		if (placing || this.isDirty("autoLabels") || this.isDirty("inside")) {
+			this._labelModeKnown = false;
+			this._labelExtentKey = undefined;
+			if (!this.get("autoLabels") && this._labelMode && this.axis) {
+				this._setLabelMode(undefined, this.axis);
+			}
+			if (placing) {
+				this.root.events.once("frameended", () => {
+					if (this.axis && !this.isDisposed()) {
+						this.axis.markDirtySize();
+					}
+				});
+			}
+		}
+	}
+
+	// What `autoLabelBehavior` may do to the labels, if anything
+	protected _labelBehavior(axis: Axis<this>): "rotate" | "stagger" | "wrap" | undefined {
+		const behavior = this.get("autoLabelBehavior", "hide");
+		const ghost = axis.ghostLabel;
+		if (behavior == "hide" || !ghost || !axis.isType("CategoryAxis") || ghost.get("inside", this.get("inside", false))) {
+			return undefined;
+		}
+		// labels with a rotation of their own are left alone
+		const own = this.labels.template.get("rotation", ghost.isComputedSetting("rotation") ? 0 : ghost.get("rotation", 0));
+		if (own % 360 != 0 || (behavior == "rotate" && this.get("autoLabelRotation", -45) % 180 == 0)) {
+			return undefined;
+		}
+		return behavior;
+	}
+
+	protected _measureLabels(axis: Axis<this>) {
+		if (!this._chooseLabelMode(axis)) {
+			super._measureLabels(axis);
+		}
+	}
+
+	// Rotates or staggers labels that don't fit side by side, and puts them back when they
+	// do. Returns whether that changed.
+	protected _chooseLabelMode(axis: Axis<this>): boolean {
+		const behavior = this._labelBehavior(axis);
+		if (!behavior) {
+			if (this._labelMode) {
+				this._setLabelMode(undefined, axis);
+				this._labelExtentKey = undefined;
+				return true;
+			}
+			return false;
+		}
+
+		// while the view moves, the labels stay as they are
+		const view = axis.get("start", 0) + "|" + axis.get("end", 1);
+		const now = Date.now();
+		if (view !== this._labelView) {
+			this._labelView = view;
+			this._labelViewMoved = now;
+		}
+		const wait = this._labelViewMoved + 300 - now;
+		if (this._labelModeKnown && view !== this._labelModeView && wait > 0) {
+			if (!this._labelModeTimer) {
+				this._labelModeTimer = this.setTimeout(() => {
+					this._labelModeTimer = undefined;
+					this.markDirty();
+				}, wait);
+			}
+			return false;
+		}
+
+		if (behavior == "wrap") {
+			return this._chooseLabelWrap(axis, view);
+		}
+		if (this._labelMode == "wrap") {
+			// measured once they are not wrapped anymore
+			this._setLabelMode(undefined, axis);
+			this._labelExtentKey = undefined;
+			return true;
+		}
+
+		let flat = 0;
+		let turned = 0;
+		let tallest = 0;
+		let padding = 0;
+		this._eachSpacedLabel(axis, (label) => {
+			flat = Math.max(flat, this._labelSpace(label, axis, 0));
+			if (behavior == "rotate") {
+				turned = Math.max(turned, this._labelSpace(label, axis, this.get("autoLabelRotation", -45)));
+			}
+			const height = this._flatHeight(label);
+			if (height > tallest) {
+				tallest = height;
+				padding = Math.min(label.get("paddingTop", 0), label.get("paddingBottom", 0));
+			}
+		});
+		if (!(flat > 0)) {
+			return false;
+		}
+
+		// going back in the same view needs some room to spare: the axis gets shorter or
+		// taller with it, which can change the width of the plot
+		const spare = this._labelMode && this._labelModeKnown && view === this._labelModeView ? 20 : 0;
+		const fits = (axis as any as CategoryAxis<this>)._frequencyAt(flat, this.axisLength() - spare) == 1;
+		const mode = fits || (behavior == "rotate" && turned >= flat) ? undefined : behavior;
+		this._labelModeKnown = true;
+		this._labelModeView = view;
+
+		const shift = mode == "stagger" ? this.get("autoLabelStaggerShift", tallest - padding) : 0;
+		if (mode === this._labelMode && Math.abs(shift - this._labelShift) < 0.5) {
+			return false;
+		}
+		this._labelShift = shift;
+		this._labelTallest = tallest;
+		this._setLabelMode(mode, axis);
+		this._labelExtent = mode == "rotate" ? turned : mode == "stagger" ? flat / 2 : flat;
+		this._labelExtentKey = undefined;
+		return true;
+	}
+
+	// Wraps labels to the width of a category. Returns whether that width changed.
+	protected _chooseLabelWrap(axis: Axis<this>, view: string): boolean {
+		const length = this.axisLength();
+		const width = (axis as any as CategoryAxis<this>)._categoryWidth(length);
+		if (!(width > 0)) {
+			return false;
+		}
+		// in the same view the width grows only with some room to spare: taller labels can
+		// make the plot a bit wider, which would wrap them differently again
+		const same = this._labelMode == "wrap" && this._labelModeKnown && view === this._labelModeView;
+		if (same && width > this._labelWrap - 0.01 && length < this._labelWrapLength + 20) {
+			return false;
+		}
+		this.labels.each((label) => {
+			label._wrapLeast = undefined;
+		});
+		const changed = this._labelMode != "wrap" || Math.abs(width - this._labelWrap) > 0.01;
+		this._labelModeKnown = true;
+		this._labelModeView = view;
+		this._labelWrapLength = length;
+		if (changed) {
+			this._labelWrap = width;
+			this._setLabelMode("wrap", axis);
+			this._labelExtentKey = undefined;
+		}
+		return changed;
+	}
+
+	protected _setLabelMode(mode: "rotate" | "stagger" | "wrap" | undefined, axis: Axis<this>) {
+		this._labelMode = mode;
+		if (mode) {
+			this._labelsPlaced = true;
+		}
+		// room for both rows, also while no label of the second one is in view
+		setFit(axis.labelsContainer, "minHeight", mode == "stagger" ? this._labelTallest + Math.max(0, this._labelShift) : undefined);
+		if (this._labelFit) {
+			// these were hidden where they were before
+			this._labelFit.out = {};
+		}
+		axis.markDirtySize();
+	}
+
+	// A label's height before it is turned
+	protected _flatHeight(label: AxisLabel): number {
+		const bounds = label.localBounds();
+		return bounds.bottom - bounds.top;
+	}
+
+	// How far a staggered label or tick is moved
+	protected _rowShift(element: AxisLabel | AxisTick): number {
+		const dataItem: any = element.dataItem;
+		return this._labelMode == "stagger" && dataItem && !dataItem.get("isRange") && this._labelRows[dataItem.get("index")] == 1 ? this._labelShift : 0;
+	}
+
+	// `maxWidth` of a wrapped label: its category's width, its padding being the gap to the next label
+	protected _wrapWidth(label: AxisLabel): number {
+		const padding = label.get("paddingLeft", 0) + label.get("paddingRight", 0);
+		const width = Math.max(this._labelWrap - Math.max(0, 4 - padding), padding + 1);
+		const own = this.labels.template.get("maxWidth");
+		return Math.max($type.isNumber(own) ? Math.min(width, own) : width, label._wrapLeast || 0);
+	}
+
+	protected _labelSpace(label: AxisLabel, axis: Axis<AxisRenderer>, degrees: number): number {
+		const size = super._labelSpace(label, axis, degrees);
+		if (this._labelMode != "wrap") {
+			return size;
+		}
+		const left = label.get("paddingLeft", 0);
+		const right = label.get("paddingRight", 0);
+		const gap = Math.max(4, left + right);
+		const element = label.getPrivate("htmlElement");
+		if (element && element.scrollWidth > element.clientWidth + 1) {
+			// HTML that can't wrap runs past the label's box: the box is made as wide, so the label is centered
+			label._wrapLeast = element.scrollWidth + right;
+			setFit(label, "maxWidth", this._wrapWidth(label));
+			return element.scrollWidth - left + gap;
+		}
+		return size + gap;
+	}
+
+	protected _placeLabel(label: AxisLabel) {
+		const dataItem: any = label.dataItem;
+		if (dataItem && dataItem.get("isRange")) {
+			return;
+		}
+		const template = this.labels.template;
+		const opposite = this.get("opposite", false);
+
+		const rotate = this._labelMode == "rotate";
+		const angle = this.get("autoLabelRotation", -45);
+		label._keepMaxSize = rotate;
+		setFit(label, "rotation", rotate ? angle : undefined);
+		// the end of the text closest to the axis points to the category: the label turns around its
+		// corner there, so it stays on its side of the axis, and moves by half its height to the middle of the text
+		const turn = rotate && template.get("centerX") == null && template.get("centerY") == null;
+		const end = ($math.sin(angle) < 0) != opposite;
+		const offset = (this._flatHeight(label) || this._labelTallest) / 2 * Math.abs($math.sin(angle));
+		setFit(label, "centerX", turn ? (end ? p100 : 0) : undefined);
+		setFit(label, "dx", turn ? template.get("dx", 0) + (end ? -offset : offset) : undefined);
+
+		const wrap = this._labelMode == "wrap";
+		const oversized = template.get("oversizedBehavior", "none");
+		setFit(label, "oversizedBehavior", wrap && oversized == "none" ? "wrap-no-break" : undefined);
+		setFit(label, "textAlign", wrap && template.get("textAlign") == null ? "center" : undefined);
+		setFit(label, "maxWidth", wrap ? this._wrapWidth(label) : undefined);
+
+		// below the axis, the second row is set with `y`
+		const shift = opposite ? this._rowShift(label) : 0;
+		setFit(label, "dy", shift ? template.get("dy", 0) - shift : undefined);
 	}
 
 	public _changed() {
@@ -289,6 +584,9 @@ export class AxisRendererX extends AxisRenderer {
 
 			let length = tick.get("length", 0);
 			const inside = tick.get("inside", this.get("inside", false));
+			if (!inside) {
+				length += this._rowShift(tick);
+			}
 
 			if (this.get("opposite")) {
 				tick._setC("y", p100);
@@ -328,6 +626,10 @@ export class AxisRendererX extends AxisRenderer {
 				position = 0;
 			}
 
+			if (this._labelsPlaced) {
+				this._placeLabel(label);
+			}
+
 			const inside = label.get("inside", this.get("inside", false));
 
 			const opposite = this.get("opposite");
@@ -343,7 +645,9 @@ export class AxisRendererX extends AxisRenderer {
 			}
 			else {
 				if (!inside) {
-					label._setC("y", undefined);
+					// a number also when back in the first row: with no `y`, the axis can be measured with the
+					// label still where it was last drawn, and stay too tall
+					label._setC("y", this._labelsPlaced ? this.axis.labelsContainer.get("paddingTop", 0) + this._rowShift(label) : undefined);
 					label._setC("position", "relative");
 				}
 				else {

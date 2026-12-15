@@ -7,7 +7,7 @@ import { color } from "../../core/util/Color";
 export interface INumericStepperSettings extends IContainerSettings {
 	/**
 	 * The number shown. The arrows step it by 1, and the down arrow stops at
-	 * `0`.
+	 * `0`. A number typed in is a whole number, `0` or more.
 	 */
 	value?: number;
 }
@@ -51,12 +51,9 @@ export class NumericStepper extends Container {
 	protected _afterNew() {
 		this.addTag("numericstepper");
 
-		this.set("layout", this._root.horizontalLayout);
+		this._setC("layout", this._root.horizontalLayout);
 
 		this.label.adapters.add("text", (text) => {
-			if (text) {
-				text.replace(/\D/g, '');
-			}
 			if (text === "") {
 				text = "0";
 			}
@@ -64,10 +61,10 @@ export class NumericStepper extends Container {
 			return text;
 		})
 
-		this.set("background", Rectangle.new(this._root, {
+		this._setC("background", Rectangle.new(this._root, {
 			fillOpacity: 0,
 			fill: color(0xffffff)
-		}));
+		})._markC("fillOpacity", "fill"));
 
 		this.buttonsContainer.states._createC("hidden", {
 			opacity: 0,
@@ -82,11 +79,22 @@ export class NumericStepper extends Container {
 		});
 
 		this.label.on("text", (text) => {
-			if (text) {
-				const value = parseFloat(text);
+			// the same as `value`: not typed, and it may have a fraction (e.g. a task of 1.5 days)
+			if (text && text !== this._valueText()) {
+				const value = parseInt(text, 10);
 				if (!isNaN(value)) {
-					this.set("value", value);
+					this.set("value", Math.max(0, value));
 				}
+				// what is left of it is shown once typing ends
+				if (!this.label.get("active")) {
+					this.label._setC("text", this._valueText());
+				}
+			}
+		});
+
+		this.label.on("active", (active) => {
+			if (!active) {
+				this.label._setC("text", this._valueText());
 			}
 		});
 
@@ -101,14 +109,15 @@ export class NumericStepper extends Container {
 		super._afterNew();
 	}
 
+	protected _valueText(): string {
+		return this.get("value", 0).toString();
+	}
+
 	public _updateChildren(): void {
 		super._updateChildren();
 
-		const value = this.get("value", 0);
-		const label = this.label;
-
-		if(this.isDirty("value")) {
-			label.set("text", value.toString());
+		if (this.isDirty("value")) {
+			this.label._setC("text", this._valueText());
 		}
 
 		if (this.isDirty("disabled")) {

@@ -8,6 +8,7 @@ import { populateString } from "../../../core/util/PopulateString";
 import { ValueAxis } from "./ValueAxis";
 
 import * as $array from "../../../core/util/Array";
+import * as $object from "../../../core/util/Object";
 import * as $type from "../../../core/util/Type";
 import * as $math from "../../../core/util/Math";
 import * as $utils from "../../../core/util/Utils";
@@ -398,6 +399,43 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 	}
 
 
+	// Indexes of categories with an empty label, where `autoLabels` starts the count of labels again, and
+	// the row the labels after each one start in while staggered, by how many categories apart they are
+	protected _labelGaps: { [index: number]: { [frequency: number]: number } } = {};
+
+	/**
+	 * How many categories apart labels are when they need `distance` pixels each
+	 * on an axis `length` pixels long.
+	 *
+	 * @ignore
+	 */
+	public _frequencyAt(distance: number, length: number): number {
+		const len = this.dataItems.length;
+		if (this.get("renderer")._labelMode == "wrap") {
+			// labels are as wide as their category
+			return Math.max(1, Math.min(len, Math.ceil(distance / this._categoryWidth(length) - 0.01))) || 1;
+		}
+		const startIndex = Math.max(0, this.startIndex() - 1);
+		const endIndex = Math.min(len, this.endIndex() + 1);
+		const maxCount = length / Math.max(distance, 1);
+		const frequency = Math.max(1, Math.min(len, Math.ceil((endIndex - startIndex) / maxCount)));
+
+		// A degenerate axis length (e.g. a NaN/Infinity angle span on a radar
+		// chart) makes `maxCount` non-finite, which cascades into a NaN
+		// `frequency` and a NaN `startIndex` — and `this.dataItems[NaN]` is
+		// undefined, throwing on `.get()`. Fall back to a valid frequency.
+		return $type.isNumber(frequency) ? frequency : 1;
+	}
+
+	/**
+	 * Width of one category, in pixels, on an axis `length` pixels long.
+	 *
+	 * @ignore
+	 */
+	public _categoryWidth(length: number): number {
+		return length / this.dataItems.length / (this.get("end", 1) - this.get("start", 0));
+	}
+
 	protected _prepareAxisItems() {
 		const renderer = this.get("renderer");
 		const len = this.dataItems.length;
@@ -415,17 +453,7 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 		const minorLabelsEnabled = renderer.get("minorLabelsEnabled");
 		const minorGridEnabled = renderer.get("minorGridEnabled", minorLabelsEnabled);
 
-		let maxCount = renderer.axisLength() / Math.max(renderer.gridDistance(), 1);
-
-		let frequency = Math.max(1, Math.min(len, Math.ceil((endIndex - startIndex) / maxCount)));
-
-		// A degenerate axis length (e.g. a NaN/Infinity angle span on a radar
-		// chart) makes `maxCount` non-finite, which cascades into a NaN
-		// `frequency` and a NaN `startIndex` — and `this.dataItems[NaN]` is
-		// undefined, throwing on `.get()` below. Fall back to a valid frequency.
-		if (!$type.isNumber(frequency)) {
-			frequency = 1;
-		}
+		const frequency = this._frequencyAt(renderer.gridDistance(), renderer.axisLength());
 
 		startIndex = Math.floor(startIndex / frequency) * frequency;
 		this._frequency = frequency;
@@ -439,9 +467,26 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 		// `autoLabels`: a category with no label starts the count again, so groups set apart by
 		// empty categories are labelled alike
 		let shown: { [index: number]: boolean } | undefined;
-		if (frequency > 1 && renderer.get("autoLabels") && endIndex - startIndex <= 300) {
-			shown = {};
+		const stagger = renderer._labelMode == "stagger";
+		const rows: { [index: number]: number } = renderer._labelRows = {};
+		if ((frequency > 1 || stagger) && renderer.get("autoLabels") && endIndex - startIndex <= 300) {
+			if (frequency > 1) {
+				shown = {};
+			}
 			let n = 0;
+			let gap = -1;
+			if (stagger) {
+				// counted from the start of the group, also when that is out of view, so labels keep their rows while panning
+				$object.each(this._labelGaps, (index) => {
+					if (Number(index) < startIndex) {
+						gap = Math.max(gap, Number(index));
+					}
+				});
+				n = startIndex - gap - 1;
+			}
+			const last = [-Infinity, -Infinity];
+			const wrap = renderer._labelMode == "wrap";
+			let flip = gap >= 0 ? this._labelGaps[gap][frequency] || 0 : 0;
 			for (let i = startIndex; i < endIndex; i++) {
 				const dataItem = this.dataItems[i];
 				if (!dataItem.get("label")) {
@@ -453,10 +498,44 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 				const text = label ? label.get("text", "") : "";
 				if (label && label.get("html", "") === "" && (label.get("populateText") ? populateString(label, text) : text) === "") {
 					n = 0;
+					gap = i;
+					this._labelGaps[i] = this._labelGaps[i] || {};
 				}
-				else if (n++ % frequency == 0) {
-					shown[i] = true;
+				else {
+					delete this._labelGaps[i];
+					if (n % frequency == 0) {
+						if (wrap) {
+							if (i - last[0] < frequency) {
+								// too close to the last label of the group before: the next one starts this group
+								continue;
+							}
+							last[0] = i;
+						}
+						if (shown) {
+							shown[i] = true;
+						}
+						if (stagger) {
+							if (n == 0 && gap >= 0) {
+								// a group starts in the first row, unless the last label there is too close;
+								// with no labels before it in view, where it started when there were
+								const starts = this._labelGaps[gap];
+								if (last[0] > -Infinity || last[1] > -Infinity) {
+									starts[frequency] = i - last[0] < 2 * frequency && last[1] < last[0] ? 1 : 0;
+								}
+								flip = starts[frequency] || 0;
+							}
+							const row = (n / frequency + flip) % 2;
+							rows[i] = row;
+							last[row] = i;
+						}
+					}
+					n++;
 				}
+			}
+		}
+		else if (stagger) {
+			for (let i = startIndex; i < endIndex; i += frequency) {
+				rows[i] = (i / frequency) % 2;
 			}
 		}
 

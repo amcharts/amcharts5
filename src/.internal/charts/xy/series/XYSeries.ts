@@ -244,12 +244,16 @@ export interface IXYSeriesSettings extends ISeriesSettings {
 	/**
 	 * The X axis the series is plotted against. Must be set when creating the
 	 * series; it can be switched to another axis of the same type later.
+	 * Switching to an axis of another type (for example from a `DateAxis` to a
+	 * `CategoryAxis`) is not supported: create a new series.
 	 */
 	xAxis: IXYAxis;
 
 	/**
 	 * The Y axis the series is plotted against. Must be set when creating the
 	 * series; it can be switched to another axis of the same type later.
+	 * Switching to an axis of another type (for example from a `DateAxis` to a
+	 * `CategoryAxis`) is not supported: create a new series.
 	 */
 	yAxis: IXYAxis;
 
@@ -471,38 +475,30 @@ export interface IXYSeriesSettings extends ISeriesSettings {
 	highValueYGrouped?: "open" | "close" | "high" | "average" | "sum" | "extreme";
 
 	/**
-	 * Horizontal location of the low data point relative to its cell.
+	 * Not used: it has no effect.
 	 *
-	 * `0` - beginning, `0.5` - middle, `1` - end.
-	 *
-	 * @default 0.5
+	 * @deprecated Will be removed in a later version.
 	 */
 	lowLocationX?: number;
 
 	/**
-	 * Vertical location of the low data point relative to its cell.
+	 * Not used: it has no effect.
 	 *
-	 * `0` - beginning, `0.5` - middle, `1` - end.
-	 *
-	 * @default 0.5
+	 * @deprecated Will be removed in a later version.
 	 */
 	lowLocationY?: number;
 
 	/**
-	 * Horizontal location of the high data point relative to its cell.
+	 * Not used: it has no effect.
 	 *
-	 * `0` - beginning, `0.5` - middle, `1` - end.
-	 *
-	 * @default 0.5
+	 * @deprecated Will be removed in a later version.
 	 */
 	highLocationX?: number;
 
 	/**
-	 * Vertical location of the high data point relative to its cell.
+	 * Not used: it has no effect.
 	 *
-	 * `0` - beginning, `0.5` - middle, `1` - end.
-	 *
-	 * @default 0.5
+	 * @deprecated Will be removed in a later version.
 	 */
 	highLocationY?: number;
 
@@ -606,11 +602,16 @@ export interface IXYSeriesSettings extends ISeriesSettings {
 
 
 	/**
-	 * Clips the series' bullets to the plot area.
+	 * What happens to the series' bullets at the edge of the plot area:
+	 *
+	 * * `true`: clipped.
+	 * * `false`: not clipped, also when completely outside.
+	 * * `"hide"`: not clipped, but hidden if the point they are attached to is
+	 *   outside the series' axes.
 	 *
 	 * @default true
 	 */
-	maskBullets?: boolean;
+	maskBullets?: boolean | "hide";
 
 	/**
 	 * Where the series' tooltip takes its color from: the series (on a
@@ -1060,6 +1061,16 @@ export abstract class XYSeries extends Series {
 		$array.each([...this.valueXFields, ...this.valueYFields], (key) => {
 			this.on(<any>(key + "Field"), onFieldChange);
 		});
+
+		// the axes work out their scale with or without this series
+		this.on("ignoreMinMax", () => {
+			$array.each([this.get("xAxis"), this.get("yAxis")], (axis) => {
+				if (axis) {
+					axis.markDirtyExtremes();
+					axis.markDirtySelectionExtremes();
+				}
+			});
+		});
 	}
 
 	protected _processAxisRange(axisRange: this["_axisRangeType"]) {
@@ -1306,7 +1317,69 @@ export abstract class XYSeries extends Series {
 
 	protected _handleMaskBullets() {
 		if (this.isDirty("maskBullets")) {
-			this.bulletsContainer._setC("maskContent", this.get("maskBullets"));
+			const maskBullets = this.get("maskBullets");
+			this.bulletsContainer._setC("maskContent", maskBullets === "hide" ? false : maskBullets);
+		}
+	}
+
+	/**
+	 * Are bullets clipped? (With `"hide"`, they are hidden instead.)
+	 *
+	 * @ignore
+	 */
+	public _clipsBullets(): boolean {
+		const maskBullets = this.get("maskBullets");
+		return maskBullets !== "hide" && !!maskBullets;
+	}
+
+	/**
+	 * Does `maskBullets: "hide"` hide a bullet at these coordinates (pixels
+	 * along each axis)?
+	 *
+	 * @ignore
+	 */
+	// bounds around the bullet's own position, with `centerX` and `centerY`
+	protected _bulletExtent(sprite: Sprite) {
+		const bounds = sprite.localBounds();
+		const centerX = sprite.get("centerX");
+		const centerY = sprite.get("centerY");
+		const x = centerX != null ? bounds.left + $utils.relativeToValue(centerX, bounds.right - bounds.left) : 0;
+		const y = centerY != null ? bounds.top + $utils.relativeToValue(centerY, bounds.bottom - bounds.top) : 0;
+		return { left: bounds.left - x, right: bounds.right - x, top: bounds.top - y, bottom: bounds.bottom - y };
+	}
+
+	public _isBulletOutside(y: number, x: number = 0): boolean {
+		if (this.get("maskBullets") !== "hide") {
+			return false;
+		}
+		// half a pixel, as a bullet exactly on the edge is inside
+		return x < -0.5 || y < -0.5
+			|| x > this.get("xAxis").get("renderer").axisLength() + 0.5
+			|| y > this.get("yAxis").get("renderer").axisLength() + 0.5;
+	}
+
+	/**
+	 * Same as `_isBulletOutside()`, for a position on the Y axis. Radial and
+	 * curve axes turn positions before their start into pixel `0`, so there
+	 * pixels do not tell.
+	 *
+	 * @ignore
+	 */
+	public _isBulletOutsideY(positionY: number): boolean {
+		if (this.get("maskBullets") !== "hide") {
+			return false;
+		}
+		const yAxis = this.get("yAxis");
+		const start = yAxis.get("start", 0);
+		const end = yAxis.get("end", 1);
+		const halfPixel = 0.5 * (end - start) / (yAxis.get("renderer").axisLength() || 1);
+		return positionY < start - halfPixel || positionY > end + halfPixel;
+	}
+
+	// Not drawn, but still there: measured, and in reach of the keyboard
+	protected _setDrawHidden(sprite: Sprite, value: boolean) {
+		if (sprite.getPrivate("drawHidden", false) !== value) {
+			sprite.setPrivate("drawHidden", value);
 		}
 	}
 
@@ -1480,6 +1553,8 @@ export abstract class XYSeries extends Series {
 				this._valuesDirty = true;
 				this._unstack();
 			}
+			// the series stacked above add their values to this one's
+			this._markDirtyStackedAbove();
 		}
 
 		// a date axis may work out its interval from the data
@@ -1525,10 +1600,11 @@ export abstract class XYSeries extends Series {
 				xAxis.processSeriesDataItem(dataItem, this._valueXFields);
 				yAxis.processSeriesDataItem(dataItem, this._valueYFields);
 			})
-			this._min("minX", minX);
-			this._max("maxX", maxX);
-			this._min("minY", minY);
-			this._max("maxY", maxY);
+			// replaced, not merged with the last ones: the range can also shrink
+			this.setPrivate("minX", minX);
+			this.setPrivate("maxX", maxX);
+			this.setPrivate("minY", minY);
+			this.setPrivate("maxY", maxY);
 
 			xAxis._seriesValuesDirty = true;
 			yAxis._seriesValuesDirty = true;
@@ -1543,6 +1619,7 @@ export abstract class XYSeries extends Series {
 			}
 
 			this._markStakedDirtyStack();
+			this._markDirtyStackedAbove();
 
 			//this.updateLegendMarker(undefined); // causes legend marker to change color instantly when on
 			if (!this.get("tooltipDataItem")) {
@@ -1753,6 +1830,28 @@ export abstract class XYSeries extends Series {
 				}
 			}
 			this._stackDataItems();
+		}
+	}
+
+	/**
+	 * Makes the series that may stack on this one work out their values, and
+	 * so their ranges, again. Those above an unstacked series stack on that.
+	 */
+	protected _markDirtyStackedAbove() {
+		const chart = this.chart;
+		if (chart) {
+			const xAxis = this.get("xAxis");
+			const yAxis = this.get("yAxis");
+			const len = chart.series.length;
+			for (let i = chart.series.indexOf(this) + 1; i < len; i++) {
+				const series = chart.series.getIndex(i)!;
+				if (series.get("xAxis") === xAxis && series.get("yAxis") === yAxis && series.className === this.className) {
+					if (!series.get("stacked")) {
+						break;
+					}
+					series.markDirtyValues();
+				}
+			}
 		}
 	}
 
@@ -2028,13 +2127,8 @@ export abstract class XYSeries extends Series {
 			// too dense to draw (`minBulletDistance`): a focusable bullet stays for
 			// the keyboard, not drawn
 			const keyboardOnly = !show && !this._showBullets && sprite.get("focusable") ? true : false;
-			if (sprite.getPrivate("drawHidden", false) !== keyboardOnly) {
-				sprite.setPrivate("drawHidden", keyboardOnly);
-			}
 
 			if (show || keyboardOnly) {
-				sprite.setPrivate("visible", !bullet.getPrivate("hidden"));
-
 				let field = bullet.get("field");
 
 				const baseAxis = this.get("baseAxis");
@@ -2096,13 +2190,28 @@ export abstract class XYSeries extends Series {
 				}
 
 				const stacked = bullet.get("stacked");
+				let drawHidden = keyboardOnly;
+
+				if (this._isBulletOutside(y, x)) {
+					// stays, not drawn: a focusable one for the keyboard (as if clipped),
+					// a stacked one for its size, which the next in the stack needs
+					if (!stacked && !sprite.get("focusable")) {
+						sprite.setPrivate("visible", false);
+						return;
+					}
+					drawHidden = true;
+				}
+
+				this._setDrawHidden(sprite, drawHidden);
+				sprite.setPrivate("visible", !bullet.getPrivate("hidden"));
+
 				if (stacked) {
 					const chart = this.chart;
 					if (baseAxis == xAxis) {
 						let previousBullet = this._bullets[positionX + "_" + positionY];
 						if (previousBullet) {
 							let previousBounds = previousBullet.bounds();
-							let bounds = sprite.localBounds();
+							let bounds = this._bulletExtent(sprite);
 							let yo = y;
 							y = previousBounds.top;
 
@@ -2129,7 +2238,7 @@ export abstract class XYSeries extends Series {
 						let previousBullet = this._bullets[positionX + "_" + positionY];
 						if (previousBullet) {
 							let previousBounds = previousBullet.bounds();
-							let bounds = sprite.localBounds();
+							let bounds = this._bulletExtent(sprite);
 							let xo = x;
 							x = previousBounds.right;
 
@@ -2163,6 +2272,7 @@ export abstract class XYSeries extends Series {
 				sprite.setAll({ x, y });
 			}
 			else {
+				this._setDrawHidden(sprite, false);
 				sprite.setPrivate("visible", false);
 			}
 		}

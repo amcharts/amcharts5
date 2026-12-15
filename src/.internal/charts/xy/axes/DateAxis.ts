@@ -64,8 +64,8 @@ export interface IDateAxisSettings<R extends AxisRenderer> extends IValueAxisSet
 	groupCount?: number;
 
 	/**
-	 * Groups data into this interval at any zoom, when `groupData` is on. It
-	 * must be one of `groupIntervals`.
+	 * Groups data into this interval at any zoom, when `groupData` is on,
+	 * instead of choosing one of `groupIntervals`.
 	 *
 	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/date-axis/#dynamic-data-item-grouping} for more info
 	 */
@@ -684,14 +684,10 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 			}
 
 
-			if (this.isDirty("groupInterval")) {
-				let groupInterval = this.get("groupInterval")!;
-				if (groupInterval) {
-					this._setCRaw("groupIntervals", [groupInterval]);
-					this._handleRangeChange();
-				}
+			if (this.isDirty("groupInterval") && this.get("groupInterval")) {
+				this._handleRangeChange();
 			}
-			else if (this.isDirty("groupIntervals") && !this._intervalsRepicked) {
+			else if ((this.isDirty("groupInterval") || this.isDirty("groupIntervals")) && !this._intervalsRepicked) {
 				// other intervals to choose from: the one to show is picked again (once; the setting stays dirty all frame)
 				this._intervalsRepicked = true;
 				this._groupingCalculated = false;
@@ -791,7 +787,7 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 	public _groupSeriesData(series: XYSeries, onlyId?: string) {
 		if (this.get("groupData") && !series.get("groupDataDisabled")) {
 
-			let groupIntervals = this.get("groupIntervals")!;
+			let groupIntervals = this._getGroupIntervals()!;
 
 			// Nothing to group by yet - the intervals come from a theme, which is
 			// not applied until the axis is attached to a chart that is itself
@@ -1282,6 +1278,17 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 	// the interval to show was picked again this frame because `groupIntervals` changed
 	protected _intervalsRepicked: boolean = false;
 
+	// Added twice on a date axis: charts, such as a Gantt, are laid out for it
+	protected _needsExtra(_defined: number | undefined): boolean {
+		return true;
+	}
+
+	// intervals to group into: only `groupInterval` if it is set
+	protected _getGroupIntervals(): Array<ITimeInterval> | undefined {
+		const groupInterval = this.get("groupInterval");
+		return groupInterval ? [groupInterval] : this.get("groupIntervals");
+	}
+
 	/**
 	 * Returns the interval the axis would group data into to show a time span
 	 * of `duration`.
@@ -1292,7 +1299,7 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 	 */
 	public getGroupInterval(duration: number): ITimeInterval {
 		let baseInterval = this.baseMainInterval();
-		let groupInterval = $time.chooseInterval(0, duration, this.get("groupCount", Infinity), this.get("groupIntervals")!);
+		let groupInterval = $time.chooseInterval(0, duration, this.get("groupCount", Infinity), this._getGroupIntervals()!);
 		if ($time.getIntervalDuration(groupInterval) < $time.getIntervalDuration(baseInterval)) {
 			groupInterval = { ...baseInterval };
 		}
@@ -1600,10 +1607,11 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 		const extents = renderer._intervalExtents;
 		let extent = extents[interval.timeUnit + interval.count];
 		if (!(extent > 0)) {
-			const current = this.getPrivate("gridInterval");
-			const drawn = current ? extents[current.timeUnit + current.count] : 0;
-			if (current && drawn > 0) {
-				extent = drawn * this._sampleLength(interval) / Math.max(this._sampleLength(current), 1);
+			// not the interval chosen now: undrawn too, it would give no size, and the choice would flip forever
+			const drawnInterval = renderer._drawnInterval;
+			const drawn = drawnInterval ? extents[drawnInterval.timeUnit + drawnInterval.count] : 0;
+			if (drawnInterval && drawn > 0) {
+				extent = drawn * this._sampleLength(interval) / Math.max(this._sampleLength(drawnInterval), 1);
 			}
 		}
 		return extent > 0 ? renderer._gridCountAt(extent) : gridCount;
@@ -2139,9 +2147,12 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 			return $order.compare(diValue, value);
 		});
 
+		// the last item that starts at `value` or before it
+		const index = result.found ? result.index : result.index - 1;
+
 		if (snap || series.get("snapTooltip")) {
-			let first = series.dataItems[result.index - 1];
-			let second = series.dataItems[result.index];
+			let first = series.dataItems[index];
+			let second = series.dataItems[index + 1];
 
 			if (first && second) {
 				if (first.open && second.close) {
@@ -2163,7 +2174,7 @@ export class DateAxis<R extends AxisRenderer> extends ValueAxis<R> {
 			}
 		}
 		else {
-			const dataItem = series.dataItems[result.index - 1];
+			const dataItem = series.dataItems[index];
 
 			if (dataItem) {
 				if (dataItem.open && dataItem.close) {

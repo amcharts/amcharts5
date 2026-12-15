@@ -7,6 +7,9 @@ adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
 ## [UNRELEASED] - ????-??-??
 
+### Changed
+- World time zone maps (`worldTimeZones*`, `worldTimeZoneAreas*`) show the time zones used today. Zones `UTC-04:30` and `UTC+11:30` are gone, as no place uses them any more.
+
 
 ## [5.2.0] - 2026-11-16
 

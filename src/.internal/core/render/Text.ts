@@ -10,6 +10,7 @@ import type { Gradient } from "../render/gradients/Gradient";
 
 import { Sprite, ISpriteSettings, ISpritePrivate } from "./Sprite";
 import { populateString } from "../util/PopulateString";
+import { TextFormatter } from "../util/TextFormatter";
 
 import * as $array from "../util/Array";
 import * as $utils from "../util/Utils";
@@ -186,7 +187,7 @@ export class Text extends Sprite {
 		}
 
 		if (this.isDirty("breakWords")) {
-			textStyle.breakWords = this.get("breakWords", false);
+			textStyle.breakWords = this.get("breakWords");
 			this.markDirtyBounds();
 		}
 
@@ -272,10 +273,42 @@ export class Text extends Sprite {
 
 	public _getText(): string {
 		let text = this.get("text", "");
-		if (this.get("maxChars")) {
-			text = $utils.truncateTextWithEllipsis(text, this.get("maxChars", 100000000), this.get("breakWords"), this.get("ellipsis"));
+		if (this.get("populateText")) {
+			text = populateString(this, text);
 		}
-		return this.get("populateText") ? populateString(this, text) : text;
+		return text && this.get("maxChars") ? this._cutText(text) : text;
+	}
+
+	// Cuts the text to `maxChars`. Formatting codes, such as `[bold]`, stay and don't count
+	protected _cutText(text: string): string {
+		const ellipsis = this.get("ellipsis", "...");
+		const cut = (text: string) => $utils.truncateTextWithEllipsis(text, this.get("maxChars", 0), this.get("breakWords"), ellipsis);
+
+		if (text.indexOf("[") == -1 || this.get("ignoreFormatting")) {
+			return cut(text);
+		}
+
+		const chunks = TextFormatter.chunk(text);
+		const visible = $array.map(chunks, (chunk) => chunk.type == "format" ? "" : chunk.text).join("");
+		const shown = cut(visible);
+		if (shown === visible) {
+			return text;
+		}
+
+		let left = shown.length - ellipsis.length;
+		let result = "";
+		$array.eachContinue(chunks, (chunk) => {
+			if (chunk.type == "format") {
+				result += chunk.text;
+			}
+			else {
+				const part = chunk.text.substring(0, left);
+				left -= part.length;
+				result += part.replace(/[\[\]]/g, "$&$&");
+			}
+			return left > 0;
+		});
+		return result + ellipsis;
 	}
 
 	public _getAccessibleText(): string {

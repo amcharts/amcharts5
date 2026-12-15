@@ -13,6 +13,7 @@ export class AnimatedTheme extends Theme {
 
 		this.rule("Hierarchy").set("animationDuration", 600);
 		this.rule("Scrollbar").set("animationDuration", 600);
+		this.rule("Container").set("wheelDuration", 150);
 
 		this.rule("Tooltip").set("animationDuration", 300);
 

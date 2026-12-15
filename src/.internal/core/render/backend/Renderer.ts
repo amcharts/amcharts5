@@ -119,6 +119,8 @@ export interface IDisplayObject extends IDisposer {
 	interactive: boolean;
 	inactive: boolean | null;
 	wheelable: boolean;
+	// takes the wheel and touch drags anywhere the point is inside it, also where the hit test finds nothing
+	_scrollArea?: (point: IPoint) => boolean;
 	cancelTouch: boolean;
 	// with `touchGestures` "auto": "x" takes a swipe that starts sideways or uses two fingers and leaves vertical ones to the page, "xy" takes any
 	touchAxis: "x" | "xy";

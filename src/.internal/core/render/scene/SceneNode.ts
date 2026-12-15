@@ -134,6 +134,7 @@ export class SceneNode extends DisposerClass implements IDisplayObject, IDispose
 	public exportable?: boolean = true;
 	public exportName?: string;
 	public wheelable: boolean = false;
+	public _scrollArea?: (point: IPoint) => boolean;
 	public cancelTouch: boolean = false;
 	public touchAxis: "x" | "xy" = "xy";
 	public isMeasured: boolean = false;
@@ -812,7 +813,7 @@ export class SceneTextStyle implements ITextStyle {
 	public direction?: "ltr" | "rtl";
 	public textBaseline?: "top" | "hanging" | "middle" | "alphabetic" | "ideographic" | "bottom";
 	public oversizedBehavior?: "none" | "hide" | "fit" | "wrap" | "wrap-no-break" | "truncate" = "none";
-	public breakWords?: boolean = false;
+	public breakWords?: boolean;
 	public ellipsis?: string = "…";
 	public maxWidth?: number;
 	public maxHeight?: number;

@@ -25,7 +25,7 @@ export interface IStochasticMomentumIndexSettings extends IOverboughtOversoldSet
 	dPeriod?: number;
 
 	/**
-	 * Period of the signal line, a moving average of the index.
+	 * Period of the signal line, an exponential moving average of the index.
 	 *
 	 * @default 3
 	 */
@@ -194,7 +194,7 @@ export class StochasticMomentumIndex extends OverboughtOversold {
 			})
 
 			let emaPeriod = this.get("emaPeriod", 3);
-			this._sma(data, emaPeriod, "valueS", "ema");
+			this._ema(data, emaPeriod, "valueS", "ema");
 
 			this.series.updateData(data);
 			this.emaSeries.updateData(data);

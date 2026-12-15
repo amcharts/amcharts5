@@ -73,8 +73,8 @@ export class PicturePattern extends Pattern {
 
 		const canvas = this.get("canvas");
 		if (canvas) {
-			this.set("width", canvas.width);
-			this.set("height", canvas.height)
+			this._setC("width", canvas.width);
+			this._setC("height", canvas.height)
 		}
 	}
 
@@ -104,8 +104,8 @@ export class PicturePattern extends Pattern {
 				width = image.width;
 				height = image.height;
 				if (fit == "image") {
-					this.set("width", width);
-					this.set("height", height);
+					this._setC("width", width);
+					this._setC("height", height);
 				}
 			}
 

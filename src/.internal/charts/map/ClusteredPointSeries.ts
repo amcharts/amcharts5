@@ -170,8 +170,10 @@ export class ClusteredPointSeries extends MapPointSeries {
 	protected _spiral: Array<{ x: number, y: number }> = [];
 
 	protected _clusterDP?: IDisposer;
+	protected _clusterDelayed: boolean = false;
 
 	protected _previousZL: number = 0;
+	protected _previousRotation: string = "";
 
 	protected _afterNew() {
 		this.fields.push("groupId");
@@ -199,15 +201,24 @@ export class ClusteredPointSeries extends MapPointSeries {
 
 			const zoomLevel = chart.get("zoomLevel", 1);
 
-			if (zoomLevel != this._previousZL) {
+			// turning a globe brings other points into view
+			const rotation = [chart.get("rotationX", 0), chart.get("rotationY", 0), chart.get("rotationZ", 0)].join();
+
+			if (zoomLevel != this._previousZL || rotation != this._previousRotation) {
+				this._previousRotation = rotation;
 				const clusterDelay = this.get("clusterDelay", 0);
 				if (clusterDelay) {
 					if (this._clusterDP) {
-						this._clusterDP.dispose();
+						// zooming starts the delay again; turning doesn't, as it may never stop
+						if (zoomLevel != this._previousZL || !this._clusterDelayed) {
+							this._clusterDP.dispose();
 
-						this._clusterDP = this.setTimeout(() => {
-							this._doTheCluster();
-						}, clusterDelay)
+							this._clusterDelayed = true;
+							this._clusterDP = this.setTimeout(() => {
+								this._clusterDelayed = false;
+								this._doTheCluster();
+							}, clusterDelay)
+						}
 					}
 					else {
 						// first time without delay

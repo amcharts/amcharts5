@@ -255,9 +255,20 @@ export class SliceGrouper extends Entity {
 				groupDataItem!.show();
 			}
 
-			const clickBehavior = this.get("clickBehavior");
-			if (clickBehavior != "none") {
-				groupDataItem!.get("slice").set("toggleKey", "none");
+			this.updateToggleKey();
+		}
+	}
+
+	// A click on the group slice is the grouper's, not the slice's own toggle
+	private updateToggleKey(): void {
+		const groupDataItem = this.getPrivate("groupDataItem");
+		if (groupDataItem) {
+			const slice = groupDataItem.get("slice");
+			if (this.get("clickBehavior") != "none") {
+				slice._setC("toggleKey", "none");
+			}
+			else if (slice.isComputedSetting("toggleKey")) {
+				slice.remove("toggleKey");
 			}
 		}
 	}
@@ -294,6 +305,17 @@ export class SliceGrouper extends Entity {
 
 	public _beforeChanged() {
 		super._beforeChanged();
+
+		if (this.isDirty("clickBehavior")) {
+			// ungrouped by a click: grouped again, with the slices "zoom" had hidden
+			if (this.zoomOutButton && !this.zoomOutButton.isHidden()) {
+				$array.each(this.getPrivate("normalDataItems", []), (item) => {
+					item.show();
+				});
+				this.zoomOut();
+			}
+			this.updateToggleKey();
+		}
 
 		if (this.isDirty("series")) {
 			const series = this.get("series");

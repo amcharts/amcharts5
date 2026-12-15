@@ -112,10 +112,13 @@ export class StockToolbar extends Entity {
 
 		this._root.addDisposer(this);
 
-		this.events.dispatch("created", {
-			type: "created",
-			target: this
-		});
+		// a moment later, so that code can subscribe first
+		this.setTimeout(() => {
+			this.events.dispatch("created", {
+				type: "created",
+				target: this
+			});
+		}, 0);
 	}
 
 	public _afterChanged() {

@@ -474,8 +474,10 @@ export class GanttCategoryAxis<R extends GanttCategoryAxisRenderer> extends Cate
 
 	public _changed() {
 		super._changed();
-		if (this.isDirty("selectedDataItem")) {
-			this.selectDataItem(this.get("selectedDataItem"));
+		if (this.isDirty("selectedDataItem") && this.gantt?.get("editable", true)) {
+			const dataItem = this.get("selectedDataItem");
+			this.unselectDataItems();
+			this.selectDataItem(dataItem);
 		}
 		// subtasks indent anew, e.g. when a responsive rule changes it
 		if (this.isDirty("childShift")) {

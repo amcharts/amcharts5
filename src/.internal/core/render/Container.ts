@@ -14,10 +14,14 @@ import { VerticalLayout } from "./VerticalLayout";
 import { GridLayout } from "./GridLayout";
 import { populateString } from "../util/PopulateString";
 import type { IDisposer } from "../util/Disposer";
+import { MultiDisposer } from "../util/Disposer";
+import type { Animation } from "../util/Entity";
+import type { Time } from "../util/Animation";
 
 import * as $array from "../util/Array";
 import * as $type from "../util/Type";
 import * as $utils from "../util/Utils";
+import * as $ease from "../util/Ease";
 
 export interface IContainerSettings extends ISpriteSettings {
 
@@ -89,11 +93,44 @@ export interface IContainerSettings extends ISpriteSettings {
 
 	/**
 	 * A [[Scrollbar]] that scrolls the content vertically when it does not fit
-	 * in the container.
+	 * in the container. The content also scrolls with the mouse wheel and by
+	 * dragging it with a finger.
 	 *
 	 * @see {@link https://docs.amcharts.com/v5/concepts/common-elements/containers/#scrollbar} for more info
 	 */
 	verticalScrollbar?: Scrollbar;
+
+	/**
+	 * How far the mouse wheel scrolls the content of a container with a
+	 * `verticalScrollbar`. At `1`, the content scrolls as far as a scrollable
+	 * page element would; `2` scrolls twice as far, `0.5` half as far.
+	 *
+	 * @default 1
+	 * @since 5.25.2
+	 */
+	wheelSensitivity?: number;
+
+	/**
+	 * How long, in milliseconds, the content of a container with a
+	 * `verticalScrollbar` glides to its new position after a mouse wheel
+	 * notch, as a scrollable page element does. `0` scrolls at once.
+	 *
+	 * Touchpads, which scroll smoothly already, and systems set to reduce
+	 * motion always scroll at once.
+	 *
+	 * @default 0
+	 * @since 5.25.2
+	 */
+	wheelDuration?: number;
+
+	/**
+	 * Easing of the glide a mouse wheel notch makes; see `wheelDuration`.
+	 *
+	 * @see {@link https://docs.amcharts.com/v5/concepts/animations/#easing-functions} for more info
+	 * @default am5.ease.out(am5.ease.cubic)
+	 * @since 5.25.2
+	 */
+	wheelEasing?: (t: Time) => Time;
 
 	/**
 	 * Lays out the children in reverse order.
@@ -154,6 +191,23 @@ export interface IContainerPrivate extends ISpritePrivate {
 }
 
 /**
+ * Whether a wheel event is a mouse wheel notch rather than part of a
+ * touchpad's stream of small deltas: lines or pages (Firefox), or a multiple
+ * of the 120 a notch reports in `wheelDeltaY`.
+ */
+function isWheelNotch(event: WheelEvent): boolean {
+	if (event.deltaMode != 0) {
+		return true;
+	}
+	const wheelDelta: number | undefined = (<any>event).wheelDeltaY;
+	return !!wheelDelta && wheelDelta % 120 == 0;
+}
+
+function prefersReducedMotion(): boolean {
+	return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
  * An element that holds child elements, arranges them with a layout, and can
  * have a background.
  *
@@ -192,7 +246,14 @@ export class Container extends Sprite {
 	protected _contentMask: Rectangle | undefined;
 
 	protected _vsbd0: IDisposer | undefined;
+	// a glide of the scroll position, and where it goes
+	protected _scrollAnimations: Array<Animation<any>> | undefined;
+	protected _scrollTo: number | undefined;
 	protected _vsbd1: IDisposer | undefined;
+	protected _vsbd2: IDisposer | undefined;
+	// a touch dragging the content: its pointer, where it went down, the scroll
+	// position then, whether it has started scrolling, and its recent moves
+	protected _touchScroll: { id: number | null, y: number, start: number, moving: boolean, moves: Array<{ time: number, y: number }> } | undefined;
 
 	protected _hsbd0: IDisposer | undefined;
 	protected _hsbd1: IDisposer | undefined;
@@ -396,6 +457,15 @@ export class Container extends Sprite {
 				const maxStart = Math.max(0, 1 - visibleRatio);
 				let start = verticalScrollbar.get("start", 0);
 
+				// A glide still fits: let it run. Otherwise it ends where it was going.
+				const target = this._scrollTarget();
+				const gliding = target !== undefined && target <= maxStart && Math.abs(verticalScrollbar.get("end", 1) - start - visibleRatio) < 1e-9;
+				if (target !== undefined && !gliding) {
+					this._stopScroll();
+					start = target;
+					verticalScrollbar._setC("start", start);
+				}
+
 				// The viewport can grow past the current scroll position, e.g. when the
 				// container is resized while scrolled to the bottom. Without pulling the
 				// position back the content stays pushed up, leaving a gap below it.
@@ -406,7 +476,9 @@ export class Container extends Sprite {
 					verticalScrollbar._setC("start", start);
 				}
 
-				verticalScrollbar._setC("end", start + visibleRatio);
+				if (!gliding) {
+					verticalScrollbar._setC("end", start + visibleRatio);
+				}
 				const bg = verticalScrollbar.get("background");
 				if (bg) {
 					bg._setCAll({ width: verticalScrollbar.width(), height: height })
@@ -417,6 +489,8 @@ export class Container extends Sprite {
 					visible = false;
 				}
 				verticalScrollbar.setPrivate("visible", visible);
+				// takes a swipe that starts on it, while there is something to scroll
+				this._display.cancelTouch = visible || !!this.get("draggable");
 			}
 		}
 	}
@@ -774,8 +848,53 @@ export class Container extends Sprite {
 
 			if (y + ch * .7 + this._childrenDisplay.y > h || y - ch * .3 + this._childrenDisplay.y < 0) {
 				let pos = Math.max(0, Math.min(max, (y - ch / 2) / contentH));
-				verticalScrollbar.animate({ key: "start", to: pos, duration: verticalScrollbar.get("animationDuration", 0), easing: verticalScrollbar.get("animationEasing") });
+				this._scroll(pos, verticalScrollbar.get("animationDuration", 0), verticalScrollbar.get("animationEasing"));
 			}
+		}
+	}
+
+	/**
+	 * Scrolls the content so that its top is at `start` (0 to 1 of the content
+	 * height), at once or in a glide.
+	 */
+	protected _scroll(start: number, duration: number, easing?: $ease.Easing): void {
+		const verticalScrollbar = this.get("verticalScrollbar");
+		if (!verticalScrollbar) {
+			return;
+		}
+		this._stopScroll();
+		const end = start + verticalScrollbar.get("end", 1) - verticalScrollbar.get("start", 0);
+		if (duration > 0) {
+			this._scrollTo = start;
+			this._scrollAnimations = [
+				verticalScrollbar.animate({ key: "start", to: start, duration, easing }),
+				verticalScrollbar.animate({ key: "end", to: end, duration, easing })
+			];
+		}
+		else {
+			verticalScrollbar._setC("start", start);
+			verticalScrollbar._setC("end", end);
+		}
+	}
+
+	/**
+	 * Where a glide of the scroll position goes, if one is on. Anything else
+	 * that moves the scrollbar (dragging it, for one) ends the glide.
+	 */
+	protected _scrollTarget(): number | undefined {
+		const animations = this._scrollAnimations;
+		if (animations && !animations[0].stopped && !animations[1].stopped) {
+			return this._scrollTo;
+		}
+		this._stopScroll();
+		return undefined;
+	}
+
+	protected _stopScroll(): void {
+		if (this._scrollAnimations) {
+			$array.each(this._scrollAnimations, (animation) => animation.stop());
+			this._scrollAnimations = undefined;
+			this._scrollTo = undefined;
 		}
 	}
 
@@ -837,25 +956,135 @@ export class Container extends Sprite {
 						return;
 					}
 
-					let shiftY = wheelEvent.deltaY / 5000;
+					const contentHeight = this._contentHeight;
+					if (!(contentHeight > 0)) {
+						return;
+					}
+
+					// The same distance in pixels whatever the content's height, as a
+					// scrollable page element would scroll: the delta is in pixels, lines
+					// (Firefox's mouse wheel) or pages
+					let px = wheelEvent.deltaY;
+					if (wheelEvent.deltaMode == 1) {
+						px *= 20;
+					}
+					else if (wheelEvent.deltaMode == 2) {
+						px *= this.height();
+					}
+
+					// From where a glide is going, so quick notches add up
+					const target = this._scrollTarget();
 					const start = verticalScrollbar.get("start", 0);
-					const end = verticalScrollbar.get("end", 1);
+					const from = target !== undefined ? target : start;
+					const maxStart = Math.max(0, 1 - (verticalScrollbar.get("end", 1) - start));
+					const to = Math.max(0, Math.min(maxStart, from + px * this.get("wheelSensitivity", 1) / contentHeight));
 
-					if (start + shiftY <= 0) {
-						shiftY = -start;
-					}
-					if (end + shiftY >= 1) {
-						shiftY = 1 - end;
-					}
-
-					if (start + shiftY >= 0 && end + shiftY <= 1) {
-						verticalScrollbar._setC("start", start + shiftY);
-						verticalScrollbar._setC("end", end + shiftY);
+					if (to != from) {
+						// Glide a mouse wheel notch, not a touchpad's stream of small
+						// deltas; a glide that is on goes on to the new target
+						let duration = this.get("wheelDuration", 0);
+						if (target === undefined && !isWheelNotch(wheelEvent)) {
+							duration = 0;
+						}
+						if (prefersReducedMotion()) {
+							duration = 0;
+						}
+						this._scroll(to, duration, this.get("wheelEasing", $ease.out($ease.cubic)));
 					}
 
 				})
 
 				this._disposers.push(this._vsbd0);
+
+				// The wheel and a touch scroll anywhere inside the container, also
+				// where the hit test finds nothing (gaps between items)
+				this._display._scrollArea = (point) => {
+					const bounds = this._localBounds;
+					if (!bounds || !this.isVisibleDeep()) {
+						return false;
+					}
+					// the box the background covers
+					const maxWidth: number | null | undefined = this.get("maxWidth");
+					const maxHeight: number | null | undefined = this.get("maxHeight");
+					const right = maxWidth ? Math.min(bounds.right, bounds.left + maxWidth) : bounds.right;
+					const bottom = maxHeight ? Math.min(bounds.bottom, bounds.top + maxHeight) : bounds.bottom;
+					const local = this._display.toLocal(point);
+					return local.x >= bounds.left && local.x <= right && local.y >= bounds.top && local.y <= bottom;
+				};
+
+				// A touch drags the content and flings it on release, as a scrollable
+				// page element does. A mouse drag does not.
+				this._vsbd2 = new MultiDisposer([
+					this.events.on("pointerdown", (event) => {
+						const originalEvent = event.originalEvent;
+						if (!$utils.isTouchEvent(<MouseEvent | Touch>originalEvent) || !verticalScrollbar.getPrivate("visible")) {
+							return;
+						}
+						this._stopScroll();
+						const y = this._display.toLocal(event.point).y;
+						this._touchScroll = {
+							id: $utils.getPointerId(originalEvent),
+							y: y,
+							start: verticalScrollbar.get("start", 0),
+							moving: false,
+							moves: [{ time: Date.now(), y: y }]
+						};
+					}),
+
+					this.events.on("globalpointermove", (event) => {
+						const touch = this._touchScroll;
+						const contentHeight = this._contentHeight;
+						if (!touch || $utils.getPointerId(event.originalEvent) !== touch.id || !(contentHeight > 0)) {
+							return;
+						}
+						const y = this._display.toLocal(event.point).y;
+						// as far as a tap may move and still be a click
+						if (!touch.moving && Math.abs(y - touch.y) <= 5) {
+							return;
+						}
+						touch.moving = true;
+
+						const now = Date.now();
+						touch.moves.push({ time: now, y: y });
+						while (touch.moves.length > 2 && now - touch.moves[0].time > 100) {
+							touch.moves.shift();
+						}
+
+						const maxStart = Math.max(0, 1 - (verticalScrollbar.get("end", 1) - verticalScrollbar.get("start", 0)));
+						this._scroll(Math.max(0, Math.min(maxStart, touch.start - (y - touch.y) / contentHeight)), 0);
+					}),
+
+					this.events.on("globalpointerup", (event) => {
+						const touch = this._touchScroll;
+						if (!touch || $utils.getPointerId(event.originalEvent) !== touch.id) {
+							return;
+						}
+						this._touchScroll = undefined;
+
+						// Fling: coasts on at the speed of the last 100ms and slows to a stop
+						const contentHeight = this._contentHeight;
+						const first = touch.moves[0];
+						const last = touch.moves[touch.moves.length - 1];
+						const time = Date.now() - first.time;
+						if (!touch.moving || event.cancelled || !(contentHeight > 0) || time <= 0 || Date.now() - last.time > 50 || prefersReducedMotion()) {
+							return;
+						}
+						// px per ms; an ease-out cubic starts at 3x its average speed
+						const speed = (last.y - first.y) / time;
+						if (Math.abs(speed) < 0.1) {
+							return;
+						}
+						const duration = 900;
+						const start = verticalScrollbar.get("start", 0);
+						const maxStart = Math.max(0, 1 - (verticalScrollbar.get("end", 1) - start));
+						const to = Math.max(0, Math.min(maxStart, start - speed * duration / 3 / contentHeight));
+						if (to != start) {
+							this._scroll(to, duration, $ease.out($ease.cubic));
+						}
+					})
+				]);
+
+				this._disposers.push(this._vsbd2);
 
 				this._vsbd1 = verticalScrollbar.events.on("rangechanged", () => {
 					let h = this._contentHeight;
@@ -884,6 +1113,14 @@ export class Container extends Sprite {
 						this._vsbd0.dispose();
 						$array.remove(this._disposers, this._vsbd0);
 						this._vsbd0 = undefined;
+					}
+					this._display._scrollArea = undefined;
+					this._display.cancelTouch = !!this.get("draggable");
+					this._touchScroll = undefined;
+					if (this._vsbd2) {
+						this._vsbd2.dispose();
+						$array.remove(this._disposers, this._vsbd2);
+						this._vsbd2 = undefined;
 					}
 					if (this._vsbd1) {
 						this._vsbd1.dispose();

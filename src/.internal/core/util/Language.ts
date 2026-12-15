@@ -430,18 +430,22 @@ export class Language extends Entity {
 	}
 
 	/**
-	 * Returns a function of the root's locale, such as `"_dateOrd"`, which
+	 * Returns a function of a locale, such as `"_dateOrd"`, which
 	 * gives the ordinal suffix of a day. A function that returns an empty
 	 * string if the locale has none.
 	 *
 	 * @param   prompt  Function name
-	 * @param   locale  Locale
+	 * @param   locale  Target locale; the root's locale if not given
 	 * @return          Function
 	 */
 	public translateFunc<Key extends keyof ILocaleFunctions>(prompt: Key, locale?: ILocale): ILocaleFunctions[Key] {
 
-		if ((<any>this._root.locale)[prompt]) {
-			return (<any>this._root.locale)[prompt];
+		if (!locale) {
+			locale = this._root.locale || this.getPrivate("defaultLocale");
+		}
+
+		if ((<any>locale)[prompt]) {
+			return (<any>locale)[prompt];
 		}
 
 		// Try to look in default language
@@ -465,7 +469,7 @@ export class Language extends Entity {
 	 */
 	public translateAll<Key extends keyof ILocaleSettings>(list: Array<Key>, locale?: ILocale): Array<string> {
 		// Translate all items in the list
-		if (!this.isDefault()) {
+		if (locale ? locale !== this.getPrivate("defaultLocale") : !this.isDefault()) {
 			return $array.map(list, (x) => this.translate(x, locale));
 
 		} else {

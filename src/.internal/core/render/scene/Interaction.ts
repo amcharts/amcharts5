@@ -16,6 +16,7 @@ import * as $object from "../../util/Object";
 export interface IInteractiveNode<N> {
 	interactive: boolean;
 	wheelable: boolean;
+	_scrollArea?: (point: IPoint) => boolean;
 	cursorOverStyle?: string;
 	_replacedCursorStyle?: string;
 	_parent: N | undefined;
@@ -264,7 +265,11 @@ export class InteractionManager<N extends IInteractiveNode<N>> extends ArrayDisp
 			return false;
 		}
 		const hit = this._host.getEvent(ev);
-		const target = this._host._getHitTarget(hit.originalPoint, hit.bbox, originalTarget);
+		let target = this._host._getHitTarget(hit.originalPoint, hit.bbox, originalTarget);
+		if (target === false) {
+			// as in _dispatchMousedown
+			target = this._scrollAreaAt("pointerdown", hit.point);
+		}
 		if (target === undefined) {
 			// not on the chart
 			return false;
@@ -442,8 +447,12 @@ export class InteractionManager<N extends IInteractiveNode<N>> extends ArrayDisp
 		}
 
 		const event = this._host.getEvent(originalEvent);
-		const target = this._host._getHitTarget(event.originalPoint, event.bbox, originalTarget);
+		let target = this._host._getHitTarget(event.originalPoint, event.bbox, originalTarget);
 
+		// a touch on nothing: a scrollable container around it scrolls
+		if (target === false && $utils.isTouchEvent(<MouseEvent | Touch>originalEvent)) {
+			target = this._scrollAreaAt("pointerdown", event.point);
+		}
 
 		if (target) {
 			const id = event.id;
@@ -614,7 +623,13 @@ export class InteractionManager<N extends IInteractiveNode<N>> extends ArrayDisp
 
 	_dispatchWheel(originalEvent: WheelEvent, originalTarget: Node | null): void {
 		const event = this._host.getEvent(originalEvent);
-		const target = this._host._getHitTarget(event.originalPoint, event.bbox, originalTarget);
+		let target = this._host._getHitTarget(event.originalPoint, event.bbox, originalTarget);
+
+		// Nothing hit on the chart, e.g. a gap between a scrollable legend's
+		// items: the innermost element that takes the wheel anywhere inside it
+		if (target === false) {
+			target = this._scrollAreaAt("wheel", event.point);
+		}
 
 		if (target) {
 			eachTargets(target, (obj) => {
@@ -625,6 +640,24 @@ export class InteractionManager<N extends IInteractiveNode<N>> extends ArrayDisp
 				}
 			});
 		}
+	}
+
+	/**
+	 * The innermost element listening for `key` whose `_scrollArea` has `point`
+	 * in it: where the hit test finds nothing, e.g. a gap between a scrollable
+	 * legend's items, the wheel and touch drags still reach it.
+	 */
+	protected _scrollAreaAt(key: "wheel" | "pointerdown", point: IPoint): N | undefined {
+		let found: N | undefined;
+		this._withEvents(key, (events) => {
+			$array.each(events.callbacks, (callback) => {
+				const obj = callback.object;
+				if (!callback.disposed && obj._scrollArea && (!found || found.contains(obj)) && obj._scrollArea(point)) {
+					found = obj;
+				}
+			});
+		});
+		return found;
 	}
 
 	_makeSharedEvent(key: string, f: () => IDisposer): IDisposer {

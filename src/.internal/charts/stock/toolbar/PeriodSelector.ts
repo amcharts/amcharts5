@@ -243,6 +243,7 @@ export class PeriodSelector extends StockControl {
 				this.setPrivate("deferTimeout", this.setTimeout(() => this.setPrivate("deferReset", false), axis.get("interpolationDuration", 1000) + 200));
 			}));
 		});
+		this._setPeriodButtonStatus();
 
 		if ($utils.supports("keyboardevents")) {
 			this._disposers.push($utils.addEventListener(container, "keydown", (ev: KeyboardEvent) => {
@@ -312,34 +313,31 @@ export class PeriodSelector extends StockControl {
 
 	protected _setPeriodButtonStatus(): void {
 		if (this.get("hideLongPeriods")) {
-			let axis = this.getPrivate("axis");
+			const axis = this._getAxis();
 			const container = this.getPrivate("label")!;
 			const buttons = container.getElementsByTagName("a");
-			if (!axis) {
-				axis = this._getAxis();
-				const min = axis!.getPrivate("min", 0);
-				const max = axis!.getPrivate("max", 0);
-				if (min && max) {
-					const diff = max - min;
-					const periods = this.get("periods", []);
-					$array.each(periods, (period) => {
-						if (period.timeUnit !== "ytd" && period.timeUnit !== "max") {
-							const plen = $time.getDuration(period.timeUnit as TimeUnit, period.count || 1);
-							const id = period.timeUnit + (period.count || "");
-							for (let i = 0; i < buttons.length; i++) {
-								const button = buttons[i];
-								if (button.getAttribute("data-period") == id) {
-									if (plen > diff) {
-										$utils.addClass(button, "am5stock-hidden");
-									}
-									else {
-										$utils.removeClass(button, "am5stock-hidden");
-									}
+			const min = axis.getPrivate("min", 0);
+			const max = axis.getPrivate("max", 0);
+			if (min && max) {
+				const diff = max - min;
+				const periods = this.get("periods", []);
+				$array.each(periods, (period) => {
+					if (period.timeUnit !== "ytd" && period.timeUnit !== "max" && period.timeUnit !== "custom") {
+						const plen = $time.getDuration(period.timeUnit as TimeUnit, period.count || 1);
+						const id = period.timeUnit + (period.count || "");
+						for (let i = 0; i < buttons.length; i++) {
+							const button = buttons[i];
+							if (button.getAttribute("data-period") == id) {
+								if (plen > diff) {
+									$utils.addClass(button, "am5stock-hidden");
+								}
+								else {
+									$utils.removeClass(button, "am5stock-hidden");
 								}
 							}
 						}
-					});
-				}
+					}
+				});
 			}
 		}
 		this._updateAria();

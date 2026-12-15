@@ -947,12 +947,15 @@ export class DrawingControl extends StockControl {
 		});
 
 		// Get target series
-		const chartSeries: XYSeries[] = this.get("series", []);
+		const chartSeries: XYSeries[] = this.get("series", []).filter((series) => {
+			// panels that already have this tool don't need it again
+			return initializedPanels.indexOf(series.chart as StockPanel) == -1;
+		});
 		const stockChart = this.get("stockChart");
 		// if (chartSeries.length == 0) {
 		// 	// No target series set, take first series out of each chart
 		stockChart.panels.each((panel) => {
-			if (initializedPanels.indexOf(panel) == -1) {
+			if (initializedPanels.indexOf(panel) == -1 && !$array.any(chartSeries, (series) => series.chart === panel)) {
 				const targetSeries = this._getPanelMainSeries(panel);
 				if (targetSeries) {
 					chartSeries.push(targetSeries);

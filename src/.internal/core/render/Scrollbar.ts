@@ -413,10 +413,17 @@ export class Scrollbar extends Container {
 			if (this.events.isEnabled(eventType)) {
 				this.events.dispatch(eventType, { type: eventType, target: this, start: this.get("start", 0), end: this.get("end", 1), grip: this._gripDown });
 			}
+			if (!this._startDown && !this._endDown) {
+				this._gripDown = undefined;
+			}
 		}
 	}
 
 	protected _released(){
+		// a change still to be reported is the grip's
+		if (!this.isDirty("start") && !this.isDirty("end")) {
+			this._gripDown = undefined;
+		}
 		const eventType = "released";
 		if (this.events.isEnabled(eventType)) {
 			this.events.dispatch(eventType, { type: eventType, target: this });

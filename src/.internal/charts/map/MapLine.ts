@@ -132,7 +132,6 @@ export class MapLine extends Graphics {
 
 						if (projection && projection.clipAngle) {
 							clipAngle = projection.clipAngle();
-							projection.precision(this.get("precision", 0.5));
 						}
 						const dataItem = this.dataItem as DataItem<IMapLineSeriesDataItem>;
 						const geoPath = chart.getPrivate("geoPath");
@@ -181,6 +180,10 @@ export class MapLine extends Graphics {
 							}
 							else {
 								this.set("draw", (_display) => {
+									// set here, as all shapes share the projection
+									if (projection && projection.precision) {
+										projection.precision(this.get("precision", 0.5));
+									}
 									if (projection && series.get("clipBack") === false) {
 										projection.clipAngle(180);
 									}

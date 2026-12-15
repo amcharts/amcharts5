@@ -64,10 +64,10 @@ from `node_modules/@amcharts/amcharts5/dist/` or from an npm CDN such as
 jsDelivr or unpkg:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/xy.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/themes/Animated.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/themes/ResponsiveMax.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/xy.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/themes/Animated.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/themes/ResponsiveMax.js"></script>
 ```
 
 Load every file from the same version, with plain script tags (not
@@ -279,8 +279,8 @@ with the docs, the API reference, 290+ working examples and the map files, at
 
 * Claude (claude.ai, the Desktop app and Claude Code): install the
   [amCharts 5 plugin](https://claude.ai/customize/plugins/id/88417dfb-479c-409d-8571-796c3a299aac%40anthropic-plugin-directory), which adds
-  this server and the amCharts skill together. In Claude Code:
-  `/plugin install amcharts5@anthropic-plugin-directory`.
+  this server and a short skill that uses it. In Claude Code:
+  `/plugin install amcharts-5@anthropic-plugin-directory`.
 * The server alone: in Claude, add [amCharts 5 from the Connectors Directory](https://claude.ai/directory/amcharts);
   in Claude Code, `claude mcp add --transport http amcharts5 https://mcp.amcharts.com/mcp`.
 * Cursor, VS Code, Windsurf and other MCP clients: add the URL above, or run
@@ -311,14 +311,13 @@ does not.
 ## Support
 
 Found a bug, or have a question? Open an
-[issue on GitHub](https://github.com/amcharts/amcharts5/issues): the amCharts
-team monitors them.
+[issue on GitHub](https://github.com/amcharts/amcharts5/issues): anyone can,
+and the amCharts team monitors them.
 
-Guaranteed support comes with the amPlus subscription. If you have a license
-or subscription, you can
-[contact us directly](https://www.amcharts.com/support/support-info/priority-support/).
-If you don't, here are
-[a few more options](https://www.amcharts.com/support/support-info/free-support/).
+Guaranteed support comes with the amPlus subscription.
+[Getting support](https://www.amcharts.com/support/support-info/get-support/)
+explains how to contact us with a subscription, and where else to ask without
+one.
 
 Anything else: contact@amcharts.com.
 

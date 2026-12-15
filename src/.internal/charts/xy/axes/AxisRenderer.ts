@@ -7,6 +7,7 @@ import type { XYChart } from "../XYChart";
 import type { DataItem } from "../../../core/render/Component";
 import type { IBounds } from "../../../core/util/IBounds";
 import type { IDisposer } from "../../../core/util/Disposer";
+import type { ITimeInterval } from "../../../core/util/Time";
 
 import { Graphics, IGraphicsSettings, IGraphicsPrivate } from "../../../core/render/Graphics";
 import { Template } from "../../../core/util/Template";
@@ -20,6 +21,25 @@ import { Percent } from "../../../core/util/Percent";
 import * as $utils from "../../../core/util/Utils";
 import * as $array from "../../../core/util/Array";
 import * as $type from "../../../core/util/Type";
+
+interface ISlant {
+	rotation: number;
+	height: number;
+}
+
+// Whether a box is clear of the text of a slanted label whose box it overlaps
+function clear(label: IBounds, box: IBounds, slant: ISlant | undefined): boolean {
+	if (!slant) {
+		return false;
+	}
+	const angle = slant.rotation * Math.PI / 180;
+	const sin = Math.sin(angle);
+	const cos = Math.cos(angle);
+	const x = (box.left + box.right - label.left - label.right) / 2;
+	const y = (box.top + box.bottom - label.top - label.bottom) / 2;
+	const reach = (slant.height + (box.right - box.left) * Math.abs(sin) + (box.bottom - box.top) * Math.abs(cos)) / 2;
+	return Math.abs(y * cos - x * sin) > reach - 0.5;
+}
 
 export interface IAxisRendererSettings extends IGraphicsSettings {
 
@@ -179,6 +199,30 @@ export abstract class AxisRenderer extends Graphics {
 	 * @ignore
 	 */
 	public _intervalExtents: { [key: string]: number } = {};
+	/**
+	 * `autoLabels` on a date axis: the grid interval last drawn, with a size in
+	 * `_intervalExtents`.
+	 *
+	 * @ignore
+	 */
+	public _drawnInterval?: ITimeInterval;
+	/**
+	 * `autoLabels`: how the labels are placed now for not fitting side by side,
+	 * see `autoLabelBehavior` of [[AxisRendererX]].
+	 *
+	 * @ignore
+	 */
+	public _labelMode?: "rotate" | "stagger" | "wrap";
+
+	/**
+	 * `autoLabels`: the row of each label, by index of its category, while they
+	 * are staggered.
+	 *
+	 * @ignore
+	 */
+	public _labelRows: { [index: number]: number } = {};
+	// the label mode was chosen for the current data and settings
+	protected _labelModeKnown: boolean = false;
 	// `autoLabels`: the labels hidden for not fitting
 	protected _labelFit?: LabelFit;
 
@@ -340,51 +384,70 @@ export abstract class AxisRenderer extends Graphics {
 		return minGridDistance;
 	}
 
-	// The largest label size along the axis, measured once a frame is drawn
-	protected _measureLabels(axis: Axis<AxisRenderer>) {
-		const category = axis.isType("CategoryAxis");
-		let most = 0;
+	// The labels `autoLabels` spaces the axis by
+	protected _eachSpacedLabel(axis: Axis<AxisRenderer>, f: (label: AxisLabel) => void): void {
 		// minor labels sit between the axis' own and don't space it, unless the renderer itself is tagged "minor"
 		// (a Gantt's row of days), when every label has the tag
 		const minorRow = $array.indexOf(this.get("themeTags", []), "minor") != -1;
 		this.labels.each((label) => {
 			const tags = label.get("themeTags");
-			if (!this._labelDrawn(label, axis) || (!minorRow && tags && tags.indexOf("minor") != -1)) {
-				return;
+			if (this._labelDrawn(label, axis) && (minorRow || !tags || tags.indexOf("minor") == -1)) {
+				f(label);
 			}
-			const html = label.get("html", "") !== "";
-			const radial: any = label;
-			const arc: { length: number, height: number } | undefined = radial._arcSize && radial.get("textType") == "circular" ? radial._arcSize() : undefined;
-			let size: number;
-			let h: number;
-			let stacked: boolean;
-			if (arc) {
-				size = this._arcExtent(label, arc);
-				h = arc.height;
-				stacked = category && size <= h + 0.5;
-			}
-			else {
-				// as drawn: `width()` stops at maxWidth, which a word that can't wrap runs past
-				const drawn = label.text._display.getAdjustedBounds(label.text._drawnBounds());
-				const w = html ? label.width() : drawn.right - drawn.left;
-				h = html ? label.height() : drawn.bottom - drawn.top;
-				const turn = this._labelTurn(label) * Math.PI / 180;
-				const cos = Math.abs(Math.cos(turn));
-				const sin = Math.abs(Math.sin(turn));
-				// the label's box along the axis, or for slanted labels the spacing parallel lines need
-				const box = w * cos + h * sin;
-				size = sin > 0.01 ? Math.min(box, h / sin) : box;
-				stacked = category && sin > 0.01 && h / sin <= box + 0.5;
-			}
-			if (stacked && !html) {
-				// category labels stacked like lines of text: as close as lines set solid
-				const lineHeight: any = label.text.get("lineHeight");
-				size /= Math.max(1, lineHeight instanceof Percent ? lineHeight.value : typeof lineHeight == "number" ? lineHeight : 1.2);
-			}
-			// others a gap of half a line, unless the author sized the label to its cell
-			const fitted = label.get("maxWidth") != null && label.get("oversizedBehavior", "none") != "none";
-			most = Math.max(most, size + (fitted || stacked ? 0 : Math.max(4, h / 2)));
 		});
+	}
+
+	// The room a label needs along the axis when turned by `degrees` from the axis' direction, with the gap to the next one
+	protected _labelSpace(label: AxisLabel, axis: Axis<AxisRenderer>, degrees: number): number {
+		const category = axis.isType("CategoryAxis");
+		const html = label.get("html", "") !== "";
+		const radial: any = label;
+		const arc: { length: number, height: number } | undefined = radial._arcSize && radial.get("textType") == "circular" ? radial._arcSize() : undefined;
+		let size: number;
+		let h: number;
+		let stacked: boolean;
+		if (arc) {
+			size = this._arcExtent(label, arc);
+			h = arc.height;
+			stacked = category && size <= h + 0.5;
+		}
+		else {
+			// as drawn: `width()` stops at maxWidth, which a word that can't wrap runs past
+			const drawn = label.text._display.getAdjustedBounds(label.text._drawnBounds());
+			// an HTML label's own box: `width()` and `height()` are of the turned one, and the turn is added below
+			const own = label.localBounds();
+			const scale = label.get("scale", 1);
+			// without padding, as text is
+			const w = html ? (label.get("width") != null ? label.width() : (own.right - own.left) * scale) - label.get("paddingLeft", 0) - label.get("paddingRight", 0) : drawn.right - drawn.left;
+			h = html ? (label.get("height") != null ? label.height() : (own.bottom - own.top) * scale) - label.get("paddingTop", 0) - label.get("paddingBottom", 0) : drawn.bottom - drawn.top;
+			const turn = degrees * Math.PI / 180;
+			const cos = Math.abs(Math.cos(turn));
+			const sin = Math.abs(Math.sin(turn));
+			// the label's box along the axis, or for slanted labels the spacing parallel lines need
+			const box = w * cos + h * sin;
+			size = sin > 0.01 ? Math.min(box, h / sin) : box;
+			stacked = category && sin > 0.01 && h / sin <= box + 0.5;
+		}
+		if (stacked && !html) {
+			// category labels stacked like lines of text: as close as lines set solid
+			const lineHeight: any = label.text.get("lineHeight");
+			size /= Math.max(1, lineHeight instanceof Percent ? lineHeight.value : typeof lineHeight == "number" ? lineHeight : 1.2);
+		}
+		// others a gap of half a line, unless the author sized the label to its cell
+		const fitted = label.get("maxWidth") != null && label.get("oversizedBehavior", "none") != "none";
+		return size + (fitted || stacked ? 0 : Math.max(4, h / 2));
+	}
+
+	// The largest label size along the axis, measured once a frame is drawn
+	protected _measureLabels(axis: Axis<AxisRenderer>) {
+		let most = 0;
+		this._eachSpacedLabel(axis, (label) => {
+			most = Math.max(most, this._labelSpace(label, axis, this._labelTurn(label)));
+		});
+		if (this._labelMode == "stagger") {
+			// labels of the same row are two steps apart
+			most /= 2;
+		}
 
 		const before = this.gridDistance();
 		const length = Math.round(this.axisLength());
@@ -419,6 +482,7 @@ export abstract class AxisRenderer extends Graphics {
 			if (free || !(this._intervalExtents[intervalKey] >= most)) {
 				this._intervalExtents[intervalKey] = most;
 			}
+			this._drawnInterval = interval;
 		}
 
 		if (Math.abs(this.gridDistance() - before) > 0.5) {
@@ -446,6 +510,19 @@ export abstract class AxisRenderer extends Graphics {
 		}
 		const text = label.text._drawnGlobalBounds();
 		return text.right - text.left > 0 ? text : label.globalBounds();
+	}
+
+	// A slanted label covers only a band across its box; nothing when its size isn't known
+	public _labelSlant(label: AxisLabel): ISlant | undefined {
+		const rotation = label.get("rotation", 0);
+		if (rotation % 90 == 0 || (label as any)._arcSize) {
+			return undefined;
+		}
+		const bounds = label.get("html", "") !== "" ? label.localBounds() : label.text.localBounds();
+		// a hidden HTML label has no size: the one it was last drawn with
+		const height = bounds.bottom - bounds.top || label._slantHeight;
+		label._slantHeight = height;
+		return height ? { rotation: rotation, height: height } : undefined;
 	}
 
 	// A label that is drawn and the axis' own, not an axis range's or the ghost label
@@ -487,22 +564,22 @@ export abstract class AxisRenderer extends Graphics {
 
 		// the root's area is what cuts labels off; the chart's own box does not
 		const area = this._root.container.globalBounds();
-		const others: Array<IBounds> = [];
+		const others: Array<{ box: IBounds, slant?: ISlant }> = [];
 		$array.each(chart.xAxes.values.concat(chart.yAxes.values), (other) => {
 			const renderer = other.get("renderer");
 			if (other !== axis && !other.isDisposed() && other.isVisibleDeep() && !other.isHidden() && renderer && this._givesWayTo(renderer)) {
 				renderer.labels.each((label) => {
 					if (renderer._labelDrawn(label, other)) {
-						others.push(renderer._labelBox(label));
+						others.push({ box: renderer._labelBox(label), slant: renderer._labelSlant(label) });
 					}
 				});
 			}
 		});
-		const fits = (box: IBounds) => inside(box, area) && !$array.any(others, (other) => overlap(box, other));
-
 		let changed = false;
 		this.labels.each((label) => {
 			if (!label.isDisposed() && label !== axis.ghostLabel) {
+				const slant = others.length ? this._labelSlant(label) : undefined;
+				const fits = (box: IBounds) => inside(box, area) && !$array.any(others, (other) => overlap(box, other.box) && !clear(box, other.box, slant) && !clear(other.box, box, other.slant));
 				const result = fit.check(label, !fit.out[label.uid] && this._labelDrawn(label, axis) ? this._labelBox(label) : undefined, fits, true);
 				if (result > 0) {
 					label.setPrivate("visible", false);
@@ -612,6 +689,8 @@ export abstract class AxisRenderer extends Graphics {
 							// new data starts over
 							data = axis.events.on("datavalidated", () => {
 								this._labelExtentKey = undefined;
+								this._labelModeKnown = false;
+								(axis as any)._labelGaps = {};
 							});
 							this._disposers.push(data);
 						}

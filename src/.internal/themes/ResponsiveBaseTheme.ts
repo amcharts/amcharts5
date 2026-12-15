@@ -302,12 +302,22 @@ export class ResponsiveBaseTheme extends Theme {
 	}
 
 	/**
-	 * Removes a responsive rule from the theme.
+	 * Removes a responsive rule from the theme, taking back its settings if
+	 * it applies.
 	 *
 	 * @param  rule  Responsive rule
 	 */
 	public removeRule(rule: IResponsiveRule): void {
 		$array.remove(this.responsiveRules, rule);
+		if (rule.applied) {
+			this._unapplyRule(rule);
+			// rules for the same elements share a template: those that still apply put theirs back
+			$array.each(this.responsiveRules, (other) => {
+				if (other.applied && other.settings && other.template && other.template === rule.template) {
+					other.template.setAll(other.settings);
+				}
+			});
+		}
 	}
 
 	public dispose(): void {

@@ -33,7 +33,9 @@ export interface IFlowDataItem extends ISeriesDataItem {
 	link: FlowLink;
 
 	/**
-	 * Link's color.
+	 * Not set by the series: a link's color is in its `link` element.
+	 *
+	 * @deprecated Will be removed in a later version.
 	 */
 	fill: Color;
 

@@ -1163,6 +1163,7 @@ export class StockChartDefaultTheme extends Theme {
 			shortName: l.translateAny("Acceleration"),
 			factor: 0.001,
 			period: 20,
+			field: "close",
 			seriesColor: color(0xff903f),
 			upperColor: color(0xe64c9b),
 			lowerColor: color(0xe64c9b)

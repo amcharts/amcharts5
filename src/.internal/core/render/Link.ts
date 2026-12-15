@@ -4,6 +4,7 @@ import { Container, IContainerSettings, IContainerPrivate } from "./Container";
 import { Triangle } from "./Triangle";
 import { OrthogonalLine } from "./OrthogonalLine";
 
+import * as $array from "../util/Array";
 import * as $math from "../util/Math";
 
 export interface ILinkSettings extends IContainerSettings {
@@ -12,6 +13,12 @@ export interface ILinkSettings extends IContainerSettings {
 	 * in both x and y it goes horizontally first, then vertically.
 	 */
 	points?: Array<IPoint>;
+
+	/**
+	 * Radius of the rounded corners where the line turns, in pixels.
+	 *
+	 * @default 10
+	 */
 	cornerRadius?: number;
 }
 
@@ -65,11 +72,23 @@ export class Link extends Container {
 	public _updateChildren() {
 		super._updateChildren();
 
+		if (this.isDirty("cornerRadius")) {
+			const cornerRadius = this.get("cornerRadius");
+			$array.each([this.line, this.hitLine], (line) => {
+				if (cornerRadius != null) {
+					line._setC("cornerRadius", cornerRadius);
+				}
+				else if (line.isComputedSetting("cornerRadius")) {
+					line.remove("cornerRadius");
+				}
+			});
+		}
+
 		if (this.isDirty("points")) {
 			let points = OrthogonalLine.makeOrthogonal(this.get("points", []));
 
-			this.line.set("points", points);
-			this.hitLine.set("points", points);
+			this.line._setC("points", points);
+			this.hitLine._setC("points", points);
 
 			const startArrow = this.startArrow;
 			const endArrow = this.endArrow;
@@ -77,7 +96,7 @@ export class Link extends Container {
 			const len = points.length;
 			if (len > 1) {
 				const [start, next] = points;
-				startArrow.setAll({
+				startArrow._setCAll({
 					x: start.x,
 					y: start.y,
 					rotation: $math.getAngle(start, next) - 90
@@ -85,15 +104,15 @@ export class Link extends Container {
 
 				const last = points[len - 1];
 				const prev = points[len - 2];
-				endArrow.setAll({
+				endArrow._setCAll({
 					x: last.x,
 					y: last.y,
 					rotation: $math.getAngle(prev, last) + 90
 				});
 			} else if (len === 1) {
 				const [pt] = points;
-				startArrow.setAll({ x: pt.x, y: pt.y, rotation: 0 });
-				endArrow.setAll({ x: pt.x, y: pt.y, rotation: 0 });
+				startArrow._setCAll({ x: pt.x, y: pt.y, rotation: 0 });
+				endArrow._setCAll({ x: pt.x, y: pt.y, rotation: 0 });
 			}
 		}
 	}

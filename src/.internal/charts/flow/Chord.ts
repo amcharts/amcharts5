@@ -44,7 +44,8 @@ export interface IChordSettings extends IFlowSettings {
 
 	/**
 	 * Outer radius of the node ring, in pixels or percent. A percent is of
-	 * half the smaller side of the series' area, so `100%` fills it.
+	 * half the smaller side of the series' area, so `100%` fills it. A number
+	 * of pixels is halved: `200` draws a ring with a radius of 100 pixels.
 	 *
 	 * @default 90%
 	 */

@@ -615,6 +615,11 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 					logStartPower = Math.floor(Math.log(minLog) * Math.LOG10E / logPowerStep) * logPowerStep;
 					value = Math.pow(10, logStartPower);
 				}
+				else if (value > 0) {
+					// A short range steps evenly: start on a multiple of the step, not
+					// on a strict min such as 1.376, which gave 1.376, 2.376, 3.376.
+					value = Math.ceil($math.round(value / step, 10)) * step;
+				}
 			}
 
 			/// minor grid
@@ -1376,8 +1381,12 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 
 				let delta = selectionMax - selectionMin;
 
-				selectionMin -= delta * extraMin;
-				selectionMax += delta * extraMax;
+				if (this._needsExtra(minDefined)) {
+					selectionMin -= delta * extraMin;
+				}
+				if (this._needsExtra(maxDefined)) {
+					selectionMax += delta * extraMax;
+				}
 			}
 
 			if (this.get("logarithmic")) {
@@ -1416,6 +1425,11 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 			return $type.isNumber(treatZeroAs) ? treatZeroAs : undefined;
 		}
 		return min;
+	}
+
+	// Whether a side of a strict axis still needs its extra: one taken from the data has it already
+	protected _needsExtra(defined: number | undefined): boolean {
+		return $type.isNumber(defined);
 	}
 
 	protected _getMinMax() {
@@ -1557,9 +1571,10 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 			max += this._deltaMinMax;
 		}
 
-		// add extras
-		min -= (max - min) * extraMin;
-		max += (max - min) * extraMax;
+		// add extras, both of the same range, as in `_getSelectionMinMax()`
+		const range = max - min;
+		min -= range * extraMin;
+		max += range * extraMax;
 
 		if (this.get("logarithmic")) {
 			// don't let min go below 0 if real min is >= 0
@@ -1621,8 +1636,22 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 			}
 
 			let delta = max - min;
-			min -= delta * extraMin;
-			max += delta * extraMax;
+			if (this._needsExtra(minDefined)) {
+				min -= delta * extraMin;
+			}
+			if (this._needsExtra(maxDefined)) {
+				max += delta * extraMax;
+			}
+
+			// as above: the grid of a logarithmic axis starts from min
+			if (this.get("logarithmic")) {
+				if (min < 0 && initialMin >= 0) {
+					min = 0;
+				}
+				if (max > 0 && initialMax <= 0) {
+					max = 0;
+				}
+			}
 		}
 
 		minAdapted = this.adapters.fold("min", min);
@@ -1675,7 +1704,8 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 			min = this._minReal;
 			max = this._maxReal;
 
-			if (min <= 0) {
+			// also when only the rounded min is 0, as in `_getSelectionMinMax()`
+			if (min <= 0 || (this._minLogAdjusted <= 0 && !strictMinMax && !$type.isNumber(minDefined))) {
 				min = initialMin * (1 - Math.min(extraMin, 0.99));
 			}
 		}

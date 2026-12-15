@@ -2,15 +2,15 @@
 
 ## Questions and support
 
-The amCharts team monitors the issues in this repository, so a question can be
-asked there. Guaranteed support is for holders of amPlus subscription service.
+The amCharts team monitors the issues in this repository, and anyone can open
+one. Guaranteed support comes with the amPlus subscription.
 
 * The [documentation](https://docs.amcharts.com/v5/) and the
   [demos](https://www.amcharts.com/demos/) answer most "how do I" questions.
-* With a license or subscription:
-  [contact support directly](https://www.amcharts.com/support/support-info/priority-support/).
-* Without one: open an issue with the question template, or see the
-  [other options](https://www.amcharts.com/support/support-info/free-support/).
+* To ask here, open an issue with the question template.
+* [Getting support](https://www.amcharts.com/support/support-info/get-support/)
+  explains how to contact us with a subscription, and where else to ask without
+  one.
 
 ## Reporting a bug
 

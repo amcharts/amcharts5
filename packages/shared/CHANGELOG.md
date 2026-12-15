@@ -5,6 +5,72 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.2] - 2026-12-15
+
+### Added
+- `Container` settings `wheelSensitivity` (default `1`), `wheelDuration` and `wheelEasing`: how far and how smoothly the mouse wheel scrolls a scrollable container. (`wheelDuration` default: `0`; with Animated theme: `150`)
+- `XYSeries` setting `maskBullets` accepts `"hide"`: bullets at the edge of the plot area are not clipped, and are hidden whole only when their center leaves it.
+- `AxisRendererX` settings `autoLabelBehavior` (`"hide"`, `"rotate"`, `"stagger"` or `"wrap"`), `autoLabelRotation` and `autoLabelStaggerShift`: what `autoLabels` does with category labels that don't fit side by side. [More info](https://docs.amcharts.com/v5/charts/xy-chart/axes/#fitting-labels).
+
+### Changed
+- Scrollable `Container` can now be scrolled by dragging it on a touch screen, with a fling on release.
+- `HeatLegend` with `stepCount`: the last step is now `endColor`, so the steps between change color slightly too.
+- `AccelerationBands`: the middle line is now the moving average of `field` (default: `"close"`), not the middle between the bands.
+- `maxChars` is now counted after placeholders such as `{name}` are filled in, and without formatting codes such as `[bold]`.
+- `breakWords: false` is now respected with `oversizedBehavior: "truncate"`. Not set, text is cut as before.
+- Task durations typed into a Gantt chart are whole numbers.
+
+### Deprecated
+- Settings that never had an effect: `lowLocationX`, `lowLocationY`, `highLocationX` and `highLocationY` of `XYSeries`, `animationDuration` and `animationEasing` of `FlowNodes`, and `rectangleTemplate` of `Treemap`.
+
+### Fixed
+- Mouse wheel over a container with `verticalScrollbar` (e.g. a legend): speed depended on content height, and some spots did not react.
+- `autoLabels` showed too few rotated HTML labels, and hid slanted labels that only came close to another axis's labels.
+- Accessibility: screen readers skipped text between `<` and `>` in tooltips and legend labels, and read a tooltip shown on focus (`hoverOnFocus`) twice.
+- `ValueAxis` scale did not follow series values that changed without new data (`stacked`, `stackToNegative` or `ignoreMinMax` toggled, a data item's value set), and stacked series were not restacked when a series below them changed or was removed.
+- Logarithmic `ValueAxis` with `strictMinMaxSelection` (or `strictMinMax` and `extraMin`) placed grid at odd values (e.g. 773.678 or 1.376, 2.376) instead of powers of ten or round steps.
+- The page could freeze when a chart with a `DateAxis` was zoomed at phone width, with `autoLabels` (e.g. with the ResponsiveMax theme).
+- `ValueAxis` with both `extraMin` and `extraMax`, or logarithmic, could open slightly zoomed in, with the zoom out button showing.
+- `precision` of one `MapLine` or `MapPolygon` also changed how other shapes on the map were drawn.
+- Thin lines and edges of elements did not react to the pointer: tooltips flickered on narrow columns, and dragging or pinching that began there (e.g. on a country border) did not start.
+- The page could freeze at some widths when a label with formatted text (e.g. `[bold]`) was wrapped, and wrapped labels could show an empty line.
+- `DateAxis`: setting `groupInterval` replaced `groupIntervals`, so automatic grouping did not come back when it was removed.
+- `StockToolbar`: the `created` event was dispatched before it could be caught.
+- `DateAxis`: with the cursor at the exact start of a period, the previous period's data item was shown.
+- Dates formatted with `Intl.DateTimeFormat` options now follow the root's `utc` and `timezone`.
+- `PeriodSelector`: `hideLongPeriods` stopped following the data after a period was picked, and did nothing if the data was set before the toolbar.
+- `DrawingControl` with `series` set: the list grew, and new drawing series were added, each time a tool was picked.
+- Stock toolbar controls: `visible` set back to `true` did not show the control.
+- `geodataNames` of one map series also changed the names in other maps with the same geodata.
+- Gantt: setting the task axis's `selectedDataItem` did not select the task.
+- Gantt: the grid line of a date stayed hidden after its mark was removed.
+- `ChartSerializer`: a hierarchy's `selectedDataItem` below the top level was saved wrong and not restored, and one chosen by a click was saved too.
+- `ChartSerializer`: a second `serializeAll()` carried data of the first.
+- Date strings with their own UTC offset (e.g. `2021-07-01T10:00:00+09:00`) were read wrong with `root.utc` on and a date format set, and an hour off on the day the browser's clocks change.
+- Bullets with `stacked` and a centered shape (`centerX`, `centerY` in percent) were drawn with gaps between them.
+- `ValueAxis` with `strictMinMax` and `extraMin` or `extraMax`: the extra room was added twice. With `strictMinMaxSelection`, the chart opened slightly zoomed in for the same reason.
+- `CategoryDateAxis` labels did not follow the root's `timezone`: dates stood where the day changes in the browser, and hours were not round (also with `utc`).
+- Intervals of 5, 7 and other numbers of months that don't divide a year were not rounded without a `timezone`.
+- `GaplessDateAxis`: `extraMax` added one date too many.
+- `ClusteredPointSeries`: points that came into view when a globe was turned were not grouped.
+- `MapSankeySeries` with `orientation: "vertical"`: `autoSort` ordered the bands by latitude, so they crossed.
+- Stochastic Momentum Index: the signal line is now an exponential moving average, not a simple one.
+- A shadow without `shadowOpacity` had the fill opacity of the shape's previous drawing, or none on the first.
+- `Sprite.y()` returned the position given by the parent's layout, not the `y` set.
+- `Scrollbar`: `rangechanged` still named the last grip after it was released.
+- `DurationFormatter`: rounding up to a full week did not work with `ww`.
+- `Language`: `translateFunc()` and `translateAll()` ignored the `locale` given.
+- `ChartSerializer`: `ZoomTools` outside of a chart controlled a copy of their target after loading.
+- Exporting: `"canvas"` gave nothing; it is now a PNG.
+- Exporting: the `title` was not used when printing from a page without a title.
+- `SliceGrouper`: changing `clickBehavior` after a click left slices hidden.
+- Gantt: `addNewTask()` ignored field settings such as `nameField` and `idField`.
+- Sankey and other flow charts: nodes ignored the duration given to `hideDataItem()` and `showDataItem()`.
+- `ResponsiveTheme`: a rule removed with `removeRule()` kept its settings on the chart.
+- `RadialGradient`: the `radius` setting now works.
+- `Link`: the `cornerRadius` setting now works (default: `10`).
+
+
 ## [5.25.1] - 2026-12-07
 
 ### Changed

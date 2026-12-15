@@ -11,6 +11,11 @@ export interface IDataProcessorSettings extends IEntitySettings {
 	 * Format of the string dates in `dateFields`, such as `"yyyy-MM-dd"`.
 	 * Without it, strings are read by the browser's `Date`, which takes a
 	 * date-only string such as `"2024-03-15"` as midnight UTC.
+	 *
+	 * The strings are read as local time of the browser, or as UTC if the
+	 * root's `utc` is on. The root's `timezone` is not used: for dates of
+	 * another time zone, use timestamps, or strings with their own UTC offset,
+	 * such as `"2024-03-15T10:00:00+09:00"` (format `"i"`).
 	 */
 	dateFormat?: string;
 

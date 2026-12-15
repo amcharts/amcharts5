@@ -13,7 +13,10 @@ import * as $utils from "../../util/Utils";
 export interface IRadialGradientSettings extends IGradientSettings {
 
 	/**
-	 * Gradient radius in pixels or percent (relative to the `target`).
+	 * Radius of the gradient, in pixels or percent. A percent is of half the
+	 * shorter side of the element, or of the radius of a circle or a slice.
+	 *
+	 * @default 100%
 	 */
 	radius?: number | Percent;
 
@@ -85,6 +88,11 @@ export class RadialGradient extends Gradient {
 
 		if (uy != null) {
 			y = $type.isNumber(uy) ? uy : t + $utils.relativeToValue(uy, height);
+		}
+
+		const ownRadius = this.get("radius");
+		if (ownRadius != null) {
+			radius = Math.max(0, $utils.relativeToValue(ownRadius, radius));
 		}
 
 		const gradient = this._root._renderer.createRadialGradient(x, y, 0, x, y, radius);

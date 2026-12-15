@@ -115,7 +115,7 @@ export class GaplessDateAxis<R extends AxisRenderer> extends DateAxis<R> {
 				const extra = len * extraMax;
 				let time = dates[len - 1];
 				if ($type.isNumber(time)) {
-					for (let i = len - 1; i < len + extra; i++) {
+					for (let i = 0; i < extra; i++) {
 						time += $time.getDuration(timeUnit, baseCount * this._getM(timeUnit));
 						//time = $time.round(new Date(time), timeUnit, baseInterval.count, firstDay, utc, undefined, timezone).getTime();
 						time = $time.roun(time, timeUnit, baseCount, this._root);
@@ -664,7 +664,7 @@ export class GaplessDateAxis<R extends AxisRenderer> extends DateAxis<R> {
 		return result.found;
 	}
 	protected _nextTime(time: number, count: number, _baseInterval: ITimeInterval) {
-		let index = $math.fitToRange(this.valueToIndex(time) + count, 0, this._dates.length - 1);
-		return this._dates[index];
+		const dates = this._getDates();
+		return dates[$math.fitToRange(this.valueToIndex(time) + count, 0, dates.length - 1)];
 	}
 }

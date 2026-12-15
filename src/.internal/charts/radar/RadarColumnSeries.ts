@@ -210,11 +210,16 @@ export class RadarColumnSeries extends BaseColumnSeries {
 			const radius = dataItem.get("radius", 0);
 			const innerRadius = dataItem.get("innerRadius", 0);
 
-			if (series._shouldShowBullet(positionX, positionY)) {
+			const r = innerRadius + (radius - innerRadius) * locationY;
+
+			// `maskBullets: "hide"`: also hidden with a column that is out of view
+			const outside = series._isBulletOutside(r - yAxis.get("renderer").getPrivate("innerRadius", 0))
+				|| (series.get("maskBullets") === "hide" && bullet.getPrivate("hidden"));
+
+			if (series._shouldShowBullet(positionX, positionY) && !outside) {
 				sprite.setPrivate("visible", true);
 
 				const angle = startAngle + (endAngle - startAngle) * locationX;
-				const r = innerRadius + (radius - innerRadius) * locationY;
 
 				sprite.set("x", $math.cos(angle) * r);
 				sprite.set("y", $math.sin(angle) * r);

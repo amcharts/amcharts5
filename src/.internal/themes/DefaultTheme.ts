@@ -578,7 +578,6 @@ export class DefaultTheme extends Theme {
 		});
 
 		r("Link").setAll({
-			cornerRadius: 8,
 			setStateOnChildren: true
 		});
 

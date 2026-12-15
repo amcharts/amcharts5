@@ -134,7 +134,7 @@ export class RadarLineSeries extends LineSeries {
 
 			let point = this.getPoint(positionX, positionY);
 
-			if (this._shouldShowBullet(positionX, positionY)) {
+			if (this._shouldShowBullet(positionX, positionY) && !this._isBulletOutsideY(positionY)) {
 				sprite.setPrivate("visible", true);
 
 				sprite.set("x", point.x);

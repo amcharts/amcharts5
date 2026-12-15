@@ -78,16 +78,6 @@ export interface ITreeSettings extends ILinkedHierarchySettings {
 }
 
 export interface ITreePrivate extends ILinkedHierarchyPrivate {
-
-	/**
-	 * Current horizontal scale.
-	 */
-	scaleX?: number;
-
-	/**
-	 * Current vertical scale.
-	 */
-	scaleY?: number;
 }
 
 export interface ITreeEvents extends ILinkedHierarchyEvents {

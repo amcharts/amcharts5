@@ -2061,12 +2061,23 @@ export class Root implements IDisposer {
 	 */
 	public readerAlert(text: string): void {
 		if (this._a11yD !== true) {
+			this._readerAlertText($utils.htmlToText(text));
+		}
+	}
+
+	/**
+	 * Like `readerAlert()`, for text that is not HTML: `<` and `&` are read as
+	 * they are.
+	 *
+	 * @ignore
+	 */
+	public _readerAlertText(text: string): void {
+		if (this._a11yD !== true) {
 			const element = this._readerAlertElement!;
-			text = $utils.stripTags(text);
-			if (element.innerHTML == text) {
-				element.innerHTML = "";
+			if (element.textContent == text) {
+				element.textContent = "";
 			}
-			element.innerHTML = text;
+			element.textContent = text;
 		}
 	}
 
@@ -2499,6 +2510,10 @@ export class Root implements IDisposer {
 		}
 
 		this._updateFocusStatus(target, focusElement);
+
+		if (this._focusedSprite === target) {
+			this._updateTooltipElements();
+		}
 	}
 
 	// The text of the tooltip a focusable element shows when focused
@@ -2514,7 +2529,7 @@ export class Root implements IDisposer {
 		}
 		let text = tooltip.get("labelAriaLabel") || tooltip.get("labelText") || target.get("tooltipText");
 		if (text) {
-			text = $utils.stripFormatTags($utils.stripTags(populateString(target, text, true)));
+			text = $utils.stripFormatTags(populateString(target, text, true));
 		}
 		else {
 			const html = target.get("tooltipHTML");
@@ -2944,6 +2959,7 @@ export class Root implements IDisposer {
 		}
 
 		this._focusedSprite = undefined;
+		this._updateTooltipElements();
 
 		// It may have lost its size while focused
 		if (focused && !focused.isDisposed() && focused.getPrivate("focusElement")) {
@@ -2959,14 +2975,15 @@ export class Root implements IDisposer {
 			return;
 		}
 
-		const text = $utils.stripFormatTags($utils.stripTags(target._getText()));
+		// Text is drawn as it is, so it is read as it is: `<` does not start a tag
+		const text = $utils.stripFormatTags(target._getText());
 		let tooltipElement = target.getPrivate("tooltipElement");
 		if (target.get("role") == "tooltip" && text != "") {
 			if (!tooltipElement) {
 				tooltipElement = this._makeTooltipElement(target);
 			}
-			if (tooltipElement.innerHTML != text) {
-				tooltipElement.innerHTML = text!;
+			if (tooltipElement.textContent != text) {
+				tooltipElement.textContent = text;
 			}
 			this._updateTooltipElementHidden(target);
 		}
@@ -2978,7 +2995,8 @@ export class Root implements IDisposer {
 
 	/**
 	 * Hides a tooltip's text from screen readers while the tooltip is hidden,
-	 * so reading through the page doesn't find the last one shown.
+	 * so reading through the page doesn't find the last one shown, and while the
+	 * focused element is read with the same text.
 	 *
 	 * @ignore
 	 */
@@ -2986,7 +3004,7 @@ export class Root implements IDisposer {
 		const tooltipElement = target.getPrivate("tooltipElement");
 		if (tooltipElement) {
 			// hidden with `hide()` (a tooltip fading out) or not visible
-			let hidden = !target.isVisibleDeep();
+			let hidden = !target.isVisibleDeep() || this._isReadWithFocus(tooltipElement.textContent || "");
 			let sprite: Sprite | undefined = target;
 			while (sprite && !hidden) {
 				hidden = sprite.isHidden();
@@ -2994,6 +3012,25 @@ export class Root implements IDisposer {
 			}
 			tooltipElement.setAttribute("aria-hidden", hidden ? "true" : "false");
 		}
+	}
+
+	// Whether the text is the focused element's label or description
+	protected _isReadWithFocus(text: string): boolean {
+		const focusElement = this._focusedSprite && this._focusedSprite.getPrivate("focusElement");
+		if (!focusElement) {
+			return false;
+		}
+		const normalize = (value: string | null) => (value || "").replace(/\s+/g, " ").trim().toLowerCase();
+		const description = focusElement.dom.querySelector(".am5-description");
+		text = normalize(text);
+		return text == normalize(focusElement.dom.getAttribute("aria-label")) || (!!description && text == normalize(description.textContent));
+	}
+
+	// The focused element, or what is read with it, changed
+	protected _updateTooltipElements(): void {
+		$array.each(this._tooltips, (tooltip) => {
+			this._updateTooltipElementHidden(tooltip.label.text);
+		});
 	}
 
 	public _makeTooltipElement(target: Text): HTMLDivElement {
@@ -3398,8 +3435,9 @@ export class Root implements IDisposer {
 	 *   then follows it both ways: a chart that pans vertically, a map or a
 	 *   globe also moves or turns up and down. Scrollbar grips, buttons and
 	 *   other things that are dragged, drawing on a stock chart, a cursor
-	 *   selecting only up and down and a radar chart take any swipe that
-	 *   starts on them.
+	 *   selecting only up and down, a radar chart and a container with a
+	 *   `verticalScrollbar` (e.g. a legend) whose content does not fit take
+	 *   any swipe that starts on them.
 	 *
 	 * With `"tap"` and `"auto"`, a swipe the page scrolls with does not move
 	 * the chart.

@@ -6,7 +6,6 @@ Tasks.run($path.join(__dirname, ".."), {
 	"build:fonts": require("./tasks/build-fonts"),
 	"build:geodata": require("./tasks/build-geodata"),
 	"build:script": require("./tasks/build-script"),
-	"docs": require("./tasks/docs"),
 	"examples": require("./tasks/examples"),
 	"run-example": require("./tasks/run-example"),
 	"generate-classes": require("./tasks/generate-classes"),

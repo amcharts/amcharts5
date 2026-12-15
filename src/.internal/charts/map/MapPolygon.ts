@@ -80,16 +80,16 @@ export class MapPolygon extends Graphics {
 				const series = this.series;
 				if (series) {
 					const projection = series.projection();
-					if (projection) {
-						projection.precision(this.get("precision", 0.5));
-					}
-
 					const geoPath = series.geoPath();
 
 					if (geoPath) {
 						this._clear = true;
 
 						this.set("draw", (_display) => {
+							// set here, as all shapes share the projection
+							if (projection) {
+								projection.precision(this.get("precision", 0.5));
+							}
 							geoPath.context(this._display as any);
 							geoPath(geometry);
 							geoPath.context(null);

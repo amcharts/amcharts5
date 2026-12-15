@@ -100,7 +100,9 @@ export interface IFlowNodesDataItem extends ISeriesDataItem {
 	outgoingLinks: Array<DataItem<IFlowDataItem>>;
 
 	/**
-	 * Depth of the node.
+	 * Not set by the series.
+	 *
+	 * @deprecated Will be removed in a later version.
 	 */
 	depth: number;
 
@@ -152,12 +154,16 @@ export interface IFlowNodesSettings extends ISeriesSettings {
 	patterns?: PatternSet;
 
 	/**
-	 * Animation duration in ms.
+	 * Not used: it has no effect.
+	 *
+	 * @deprecated Will be removed in a later version.
 	 */
 	animationDuration?: number;
 
 	/**
-	 * Easing function to use for node animations.
+	 * Not used: it has no effect.
+	 *
+	 * @deprecated Will be removed in a later version.
 	 */
 	animationEasing?: (t: Time) => Time;
 }
@@ -402,7 +408,7 @@ export abstract class FlowNodes extends Series {
 
 			const node = dataItem.get("node");
 			if (node) {
-				node.show();
+				node.show(duration);
 			}
 
 			let label = dataItem.get("label");
@@ -445,7 +451,7 @@ export abstract class FlowNodes extends Series {
 
 			const node = dataItem.get("node");
 			if (node) {
-				node.hide();
+				node.hide(duration);
 			}
 
 			let label = dataItem.get("label");

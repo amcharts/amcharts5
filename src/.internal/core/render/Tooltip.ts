@@ -246,7 +246,7 @@ export class Tooltip extends Container {
 				if (!this.isDisposed() && this.isVisibleDeep()) {
 					const text = this._accessibleText();
 					if (text) {
-						this._root.readerAlert(text);
+						this._root._readerAlertText(text);
 					}
 				}
 			});
@@ -259,7 +259,7 @@ export class Tooltip extends Container {
 		const ariaLabel = this.get("labelAriaLabel", label.get("ariaLabel"));
 		const text = ariaLabel || this.get("labelText", label.get("text", ""));
 		const populated = label.get("populateText") ? populateString(label, text, true) : text;
-		return $utils.stripFormatTags($utils.stripTags(populated)).replace(/\s+/g, " ").trim();
+		return $utils.stripFormatTags(populated).replace(/\s+/g, " ").trim();
 	}
 
 	/**

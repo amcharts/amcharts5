@@ -54,7 +54,7 @@ export class CurveLineSeries extends LineSeries {
 
 	public _updateChildren(): void {
 		super._updateChildren();
-		if (!this.get("maskBullets")) {
+		if (!this._clipsBullets()) {
 			this.bulletsContainer.remove("mask");
 		}
 	}
@@ -120,7 +120,7 @@ export class CurveLineSeries extends LineSeries {
 				positionY = yAxis.getDataItemPositionY(dataItem, series._yField, locationY, vcy);
 			}
 
-			if (series._shouldShowBullet(positionX, positionY)) {
+			if (series._shouldShowBullet(positionX, positionY) && !series._isBulletOutsideY(positionY)) {
 				sprite.setPrivate("visible", true);
 
 				const point = series.getPoint(positionX, positionY);

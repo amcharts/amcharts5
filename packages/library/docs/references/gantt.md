@@ -15,6 +15,7 @@ import * as am5xy from "@amcharts/amcharts5/xy";
 import * as am5gantt from "@amcharts/amcharts5/gantt";
 import am5plugins_colorPicker from "@amcharts/amcharts5/plugins/colorPicker";
 import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
+import am5themes_ResponsiveMax from "@amcharts/amcharts5/themes/ResponsiveMax";
 ```
 
 ### CDN / script tags
@@ -24,13 +25,16 @@ import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
 <script src="https://cdn.amcharts.com/lib/5/plugins/colorPicker.js"></script>
 <script src="https://cdn.amcharts.com/lib/5/gantt.js"></script>
 <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
+<script src="https://cdn.amcharts.com/lib/5/themes/ResponsiveMax.js"></script>
 ```
+
+From an npm CDN (AI sandboxes, strict CSPs), the same files are under `https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/`, one pinned version for all: see index.md "Plain HTML, no bundler".
 
 ## Core setup
 
 ```js
 var root = am5.Root.new("chartdiv");
-root.setThemes([am5themes_Animated.new(root)]);
+root.setThemes([am5themes_Animated.new(root), am5themes_ResponsiveMax.new(root)]);
 
 var chart = root.container.children.push(
   am5gantt.Gantt.new(root, {
@@ -73,12 +77,12 @@ chart.yAxis.data.setAll([
 // 2. Task/series data > chart.series.data.setAll()
 //    Each item's id must match a category id from above
 chart.series.data.setAll([
-  { id: "design", start: new Date(2024, 0, 1).getTime(), duration: 10, progress: 100 },
-  { id: "wireframes", start: new Date(2024, 0, 1).getTime(), duration: 4, progress: 100 },
-  { id: "mockups", start: new Date(2024, 0, 7).getTime(), duration: 6, progress: 100 },
-  { id: "dev", start: new Date(2024, 0, 15).getTime(), duration: 20, progress: 60 },
-  { id: "frontend", start: new Date(2024, 0, 15).getTime(), duration: 15, progress: 80 },
-  { id: "backend", start: new Date(2024, 0, 20).getTime(), duration: 15, progress: 40 }
+  { id: "design", start: new Date(2024, 0, 1).getTime(), duration: 10, progress: 1 },
+  { id: "wireframes", start: new Date(2024, 0, 1).getTime(), duration: 4, progress: 1 },
+  { id: "mockups", start: new Date(2024, 0, 7).getTime(), duration: 6, progress: 1 },
+  { id: "dev", start: new Date(2024, 0, 15).getTime(), duration: 20, progress: 0.6 },
+  { id: "frontend", start: new Date(2024, 0, 15).getTime(), duration: 15, progress: 0.8 },
+  { id: "backend", start: new Date(2024, 0, 20).getTime(), duration: 15, progress: 0.4 }
 ]);
 ```
 
@@ -101,7 +105,7 @@ chart.yAxis.setAll({
 });
 ```
 
-`nameField` and `colorField` are fully honored since 5.21.0. Before, bar colors were always read from (and color-picker changes written to) `color` whatever `colorField` said — on older versions keep the field named `color`.
+`nameField` and `colorField` are honored: bar colors are read from, and color-picker changes written to, the field `colorField` names.
 
 ### Series data fields
 
@@ -110,8 +114,8 @@ chart.yAxis.setAll({
 | `idField` | `"id"` | Must match a category id |
 | `openValueXField` | `"start"` | Start timestamp (ms) |
 | `durationField` | `"duration"` | Duration in durationUnits |
-| `progressField` | `"progress"` | 0–100 completion |
-| `linkToField` | `"linkTo"` | Array of ids to link to |
+| `progressField` | `"progress"` | Completion from `0` to `1` (`0.6` = 60%) |
+| `linkToField` | `"linkTo"` | Ids of the tasks that follow this one: an arrow runs from this task's end to the start of each |
 
 Customize field names:
 ```js
@@ -125,7 +129,7 @@ chart.series.setAll({
 
 ```js
 chart.series.data.setAll([
-  { id: "task1", start: timestamp, duration: 5, progress: 100, linkTo: ["task2"] },
+  { id: "task1", start: timestamp, duration: 5, progress: 1, linkTo: ["task2"] },
   { id: "task2", start: timestamp, duration: 3, progress: 0 }
 ]);
 ```
@@ -152,6 +156,10 @@ Access: `chart.xAxis` (primary) and `chart.xAxisMinor` (secondary).
 // Hide the secondary axis
 chart.xAxisMinor.hide();
 ```
+
+The date rows' labels have `keepInView: true`: a month or week running out of view keeps its label in the part still showing (see `references/xy.md`, "keepInView").
+
+**Small Gantt charts:** with `am5themes_ResponsiveMax`, a chart 600 px wide or less drops the expand, collapse and color buttons, keeping add, link and clear. Its task names get more room: no drag grips (the row still drags), no up and down buttons by the duration (it can still be typed in, or the bar resized), a narrower expand and collapse triangle, a smaller indent for subtasks and less padding. Both scrollbars hide at 500 px wide or less, and the horizontal one also at 400 px tall or less; the plot is dragged to move through time and tasks.
 
 ## Weekend & holiday configuration
 
@@ -205,7 +213,12 @@ chart.controls.hide(0);
 chart.editButton.show(0);
 ```
 
-**Keyboard (5.21.0):** tasks with subtasks expose `aria-expanded` (`ariaExpanded`), the expand/collapse button of a task without subtasks is no longer a TAB stop, toolbar and task buttons have screen-reader names, scrollbar grips include the category in their name, and an `EditableLabel` (task names) no longer stops ENTER working elsewhere on the page.
+**Keyboard:** works out of the box. TAB goes through the toolbar buttons first. The task list's expand and collapse buttons (only tasks with subtasks have one) are one TAB stop: arrow keys move between them, each is named after its task, and they expose `aria-expanded` (`ariaExpanded`). While the chart is editable:
+- Task names are one TAB stop; ENTER renames the focused task.
+- Bars, milestones and their start, end and progress grips are sliders that read their dates or progress. TAB goes through the focused task's bar and grips; the up and down arrow keys move to the next or previous task.
+- Left and right arrow keys move the focused task, milestone or grip by one snap step (a day by default, skipping weekends and holidays), or the progress by 5%.
+
+Read-only, bars and milestones have the `"img"` role; a `role` set on their template is kept in both modes. "Expand all" and "Collapse all" are disabled while no task has subtasks. Scrollbar grips include the category in their name.
 
 ## Series customization
 
@@ -277,9 +290,10 @@ chart.series.data.setAll(restored.series);
   <title>Gantt Chart</title>
   <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
-  <script src="https://cdn.amcharts.com/lib/5/gantt.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/plugins/colorPicker.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/gantt.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/themes/ResponsiveMax.js"></script>
   <style>
     #chartdiv { width: 100%; height: 500px; }
   </style>
@@ -288,7 +302,7 @@ chart.series.data.setAll(restored.series);
   <div id="chartdiv"></div>
   <script>
     var root = am5.Root.new("chartdiv");
-    root.setThemes([am5themes_Animated.new(root)]);
+    root.setThemes([am5themes_Animated.new(root), am5themes_ResponsiveMax.new(root)]);
 
     var chart = root.container.children.push(
       am5gantt.Gantt.new(root, {
@@ -316,16 +330,16 @@ chart.series.data.setAll(restored.series);
 
     // Task data (series) — ids must match category ids
     chart.series.data.setAll([
-      { id: "planning", start: new Date(2024, 0, 1).getTime(), duration: 5, progress: 100 },
-      { id: "requirements", start: new Date(2024, 0, 1).getTime(), duration: 3, progress: 100 },
-      { id: "architecture", start: new Date(2024, 0, 4).getTime(), duration: 2, progress: 100, linkTo: ["design"] },
-      { id: "design", start: new Date(2024, 0, 8).getTime(), duration: 10, progress: 80 },
-      { id: "wireframes", start: new Date(2024, 0, 8).getTime(), duration: 4, progress: 100 },
-      { id: "visual", start: new Date(2024, 0, 14).getTime(), duration: 6, progress: 60, linkTo: ["dev"] },
-      { id: "dev", start: new Date(2024, 0, 22).getTime(), duration: 25, progress: 40 },
-      { id: "frontend", start: new Date(2024, 0, 22).getTime(), duration: 20, progress: 50 },
-      { id: "backend", start: new Date(2024, 0, 22).getTime(), duration: 18, progress: 45 },
-      { id: "integration", start: new Date(2024, 1, 15).getTime(), duration: 7, progress: 10, linkTo: ["launch"] },
+      { id: "planning", start: new Date(2024, 0, 1).getTime(), duration: 5, progress: 1 },
+      { id: "requirements", start: new Date(2024, 0, 1).getTime(), duration: 3, progress: 1 },
+      { id: "architecture", start: new Date(2024, 0, 4).getTime(), duration: 2, progress: 1, linkTo: ["design"] },
+      { id: "design", start: new Date(2024, 0, 8).getTime(), duration: 10, progress: 0.8 },
+      { id: "wireframes", start: new Date(2024, 0, 8).getTime(), duration: 4, progress: 1 },
+      { id: "visual", start: new Date(2024, 0, 14).getTime(), duration: 6, progress: 0.6, linkTo: ["dev"] },
+      { id: "dev", start: new Date(2024, 0, 22).getTime(), duration: 25, progress: 0.4 },
+      { id: "frontend", start: new Date(2024, 0, 22).getTime(), duration: 20, progress: 0.5 },
+      { id: "backend", start: new Date(2024, 0, 22).getTime(), duration: 18, progress: 0.45 },
+      { id: "integration", start: new Date(2024, 1, 15).getTime(), duration: 7, progress: 0.1, linkTo: ["launch"] },
       { id: "launch", start: new Date(2024, 2, 1).getTime(), duration: 0, progress: 0 }
     ]);
 
@@ -335,17 +349,20 @@ chart.series.data.setAll(restored.series);
 </html>
 ```
 
-## Example 2: Simulated Gantt with XY chart (no Gantt license needed)
+## Example 2: Gantt-like timeline with an XY chart
+
+A plain XY chart with columns on a date axis is enough for a read-only timeline. Use `am5gantt.Gantt` (Example 1) when tasks are edited, linked or tracked: it has editable tasks (add, edit, remove, drag), task links (dependencies), progress bars, a task list on the left with editable names and collapsible groups, and weekends/holidays built in.
 
 ```html
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Simulated Gantt (XY)</title>
+  <title>Gantt-like timeline (XY)</title>
   <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
   <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
+  <script src="https://cdn.amcharts.com/lib/5/themes/ResponsiveMax.js"></script>
   <style>
     #chartdiv { width: 100%; height: 400px; }
   </style>
@@ -354,7 +371,7 @@ chart.series.data.setAll(restored.series);
   <div id="chartdiv"></div>
   <script>
     var root = am5.Root.new("chartdiv");
-    root.setThemes([am5themes_Animated.new(root)]);
+    root.setThemes([am5themes_Animated.new(root), am5themes_ResponsiveMax.new(root)]);
 
     var chart = root.container.children.push(am5xy.XYChart.new(root, {
       panX: false,

@@ -295,7 +295,8 @@ export function truncateText(context: ITextMeasureContext, style: ITextStyle, te
 			if ((tmp == "" || tmp === text) && fallbackBreakWords) {
 				breakWords = true;
 			}
-			else if (tmp == "") {
+			else if (tmp == "" || tmp === text) {
+				// nothing left to drop: a single word, or only spaces and punctuation
 				return text;
 			}
 			else {
@@ -355,6 +356,9 @@ export function layoutText(context: ITextMeasureContext, text: string, style: IL
 		else {
 			chunks = TextFormatter.chunk(line, false, style.ignoreFormatting);
 		}
+
+		// a line that continues the one before it
+		let wrapped = false;
 
 		while (chunks.length > 0) {
 
@@ -442,6 +446,14 @@ export function layoutText(context: ITextMeasureContext, text: string, style: IL
 				// Text chunk
 				else if (chunk.type == "value" && !skipFurtherText) {
 
+					// The spaces the text was broken at don't start the next line
+					if (wrapped && firstTextChunk && !currentChunkWidth) {
+						chunk.text = $utils.trimLeft(chunk.text);
+						if (chunk.text == "") {
+							return true;
+						}
+					}
+
 					// Measure
 					const metrics = measureText(chunk.text, context, style);
 					let chunkWidth = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
@@ -454,8 +466,8 @@ export function layoutText(context: ITextMeasureContext, text: string, style: IL
 
 						state.truncated = undefined;
 
-						// Break words?
-						let breakWords = firstTextChunk || style.breakWords || false;
+						// Break words? If not set, only in the first chunk
+						let breakWords = style.breakWords != null ? style.breakWords : firstTextChunk;
 
 						// Measure ellipsis and check if it fits
 						const ellipsis = style.ellipsis || "";
@@ -465,7 +477,15 @@ export function layoutText(context: ITextMeasureContext, text: string, style: IL
 						// Check fit
 						if ((lineInfo.width + chunkWidth) > maxWidth) {
 							const excessWidth = maxWidth - lineInfo.width - ellipsisWidth;
-							chunk.text = truncateText(context, style, chunk.text, excessWidth, breakWords);
+							// not one whole word fits after earlier text: none of this chunk
+							const wholeWords = style.breakWords === false && !firstTextChunk;
+							chunk.text = truncateText(context, style, chunk.text, excessWidth, breakWords, !wholeWords);
+							if (wholeWords) {
+								const cut = measureText(chunk.text, context, style);
+								if (cut.actualBoundingBoxLeft + cut.actualBoundingBoxRight > excessWidth) {
+									chunk.text = "";
+								}
+							}
 							chunk.text += ellipsis;
 							skipFurtherText = true;
 							state.truncated = true;
@@ -611,20 +631,24 @@ export function layoutText(context: ITextMeasureContext, text: string, style: IL
 				lineInfo.ascent *= style.lineHeight || 1.2;
 			}
 
-			if (minX < lineInfo.left) {
-				minX = lineInfo.left;
+			// Only spaces or formatting were left: no line for them
+			if (!wrapped || lineInfo.textChunks.length > 0) {
+				if (minX < lineInfo.left) {
+					minX = lineInfo.left;
+				}
+
+				if (maxX < lineInfo.right) {
+					maxX = lineInfo.right;
+				}
+
+				state.lines.push(lineInfo);
+
+				offsetY += lineInfo.height;
 			}
-
-			if (maxX < lineInfo.right) {
-				maxX = lineInfo.right;
-			}
-
-			state.lines.push(lineInfo);
-
-			offsetY += lineInfo.height;
 
 			// Reset chunks so that it can proceed to the next line
 			chunks = leftoverChunks || [];
+			wrapped = true;
 		}
 
 	});

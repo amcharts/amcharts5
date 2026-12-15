@@ -362,11 +362,19 @@ export interface ISpriteSettings extends IEntitySettings {
 
 	/**
 	 * Horizontal shift in pixels. Can be negative to shift leftward.
+	 *
+	 * It has no effect where the parent's `layout` sets the horizontal
+	 * position (a horizontal or a grid layout), or on an element with
+	 * `position: "absolute"` and no `x`. Use `marginLeft` in a layout.
 	 */
 	dx?: number;
 
 	/**
 	 * Vertical shift in pixels. Can be negative to shift upward.
+	 *
+	 * It has no effect where the parent's `layout` sets the vertical position
+	 * (a vertical or a grid layout), or on an element with
+	 * `position: "absolute"` and no `y`. Use `marginTop` in a layout.
 	 */
 	dy?: number;
 
@@ -2803,16 +2811,10 @@ export abstract class Sprite extends Entity {
 	 * @return Y (px)
 	 */
 	public y(): number {
-
+		let y = this.get("y");
 		let _y = this.getPrivate("y");
 
-		if (_y != null) {
-			return _y;
-		}
-
-		let y = this.get("y");
 		const parent = this.parent;
-
 		if (parent) {
 			if (y instanceof Percent) {
 				return $utils.relativeToValue(y, parent.innerHeight()) + parent.get("paddingTop", 0);

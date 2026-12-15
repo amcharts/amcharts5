@@ -73,7 +73,8 @@ export interface IHeatLegendSettings extends IContainerSettings {
 	endText?: string;
 
 	/**
-	 * Number of color steps. At `1` the scale is a smooth gradient.
+	 * Number of color steps, from `startColor` in the first to `endColor` in
+	 * the last. At `1` the scale is a smooth gradient.
 	 *
 	 * @default 1
 	 * @see {@link https://docs.amcharts.com/v5/concepts/legend/heat-legend/#gradient-or-steps} for more info
@@ -309,9 +310,11 @@ export class HeatLegend extends Container {
 					}
 
 					if (startColor && endColor) {
+						// the first step is `startColor`, the last `endColor`
+						const c = i / (stepCount - 1);
 						marker._setCAll({
-							fill: Color.interpolate(i / stepCount, startColor, endColor),
-							fillOpacity: percent(i / stepCount * 100).interpolate(startOpacity, endOpacity)
+							fill: Color.interpolate(c, startColor, endColor),
+							fillOpacity: percent(c * 100).interpolate(startOpacity, endOpacity)
 						});
 					}
 				}

@@ -117,6 +117,11 @@ export class Treemap extends Hierarchy {
 	public static className: string = "Treemap";
 	public static classNames: Array<string> = Hierarchy.classNames.concat([Treemap.className]);
 
+	/**
+	 * Not used: it has no effect. Use `rectangles.template`.
+	 *
+	 * @deprecated Will be removed in a later version.
+	 */
 	public readonly rectangleTemplate: Template<RoundedRectangle> = Template.new({});
 
 	public _treemapLayout = d3hierarchy.treemap().tile(d3hierarchy.treemapSquarify);

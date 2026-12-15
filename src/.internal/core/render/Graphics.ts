@@ -343,12 +343,24 @@ export class Graphics extends Sprite {
 				this._display.endFill();
 
 				if (fillPattern instanceof PicturePattern) {
-					fillPattern.events.once("loaded", () => {
-						this._clear = true;
-						this.markDirty();
-					});
+					this._redrawOnceLoaded(fillPattern);
 				}
 			}
+		}
+	}
+
+	// Pictures whose next load redraws this element
+	protected _awaitedPictures?: Array<PicturePattern>;
+
+	protected _redrawOnceLoaded(pattern: PicturePattern): void {
+		const awaited = this._awaitedPictures || (this._awaitedPictures = []);
+		if (awaited.indexOf(pattern) == -1) {
+			awaited.push(pattern);
+			this._disposers.push(pattern.events.once("loaded", () => {
+				$array.remove(awaited, pattern);
+				this._clear = true;
+				this.markDirty();
+			}));
 		}
 	}
 
@@ -364,7 +376,11 @@ export class Graphics extends Sprite {
 			const shadowBlur = this.get("shadowBlur");
 			const shadowOffsetX = this.get("shadowOffsetX");
 			const shadowOffsetY = this.get("shadowOffsetY");
-			const shadowOpacity = this.get("shadowOpacity");
+			let shadowOpacity = this.get("shadowOpacity");
+			if (shadowOpacity == null) {
+				const filled = this.get("fill") || this.get("fillGradient") || this.get("fillPattern");
+				shadowOpacity = (filled && this.get("fillOpacity", 1)) || this.get("strokeOpacity", 1);
+			}
 
 			if (shadowColor && (shadowBlur || shadowOffsetX || shadowOffsetY)) {
 				this._display.shadow(shadowColor, shadowBlur, shadowOffsetX, shadowOffsetY, shadowOpacity);
@@ -437,10 +453,7 @@ export class Graphics extends Sprite {
 						this._display.endStroke();
 
 						if (strokePattern instanceof PicturePattern) {
-							strokePattern.events.once("loaded", () => {
-								this._clear = true;
-								this.markDirty();
-							});
+							this._redrawOnceLoaded(strokePattern);
 						}
 					}
 				}

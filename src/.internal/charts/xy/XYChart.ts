@@ -508,6 +508,12 @@ export class XYChart extends SerialChart {
 
 	protected _removeSeries(series: this["_seriesType"]) {
 		series._unstack();
+		// the series stacked on it stack on the ones below now
+		$object.each(series._stackedSeries, (_key, stacked) => {
+			if (!stacked.isDisposed()) {
+				stacked.markDirtyValues();
+			}
+		});
 		// a drawing taken out in drawing mode no longer takes the plot's touches
 		this._drawingTouch(series, false);
 

@@ -63,7 +63,7 @@ npm package or load it with script tags, as below.
   write code for the current API. A hosted MCP server,
   `https://mcp.amcharts.com/mcp`, gives them the docs, examples and map files;
   in Claude, install the [amCharts 5 plugin](https://claude.ai/customize/plugins/id/88417dfb-479c-409d-8571-796c3a299aac%40anthropic-plugin-directory),
-  which adds the server and the amCharts skill together.
+  which adds the server and a short skill that uses it.
 
 
 ## Install
@@ -88,9 +88,9 @@ also load them from `node_modules` or from jsDelivr or unpkg, all from one
 version:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/xy.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.1/dist/themes/Animated.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/xy.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.2/dist/themes/Animated.js"></script>
 ```
 
 When you bundle amCharts yourself, keep code splitting on. The export plugin
@@ -224,13 +224,12 @@ does not.
 ## Support, bugs and contributing
 
 * Found a bug, or have a question? Open an
-  [issue](https://github.com/amcharts/amcharts5/issues): the amCharts team
-  monitors them.
-* Guaranteed support comes with the amPlus subscription. If you have a license
-  or subscription, you can
-  [contact us directly](https://www.amcharts.com/support/support-info/priority-support/).
-  If you don't, here are
-  [a few more options](https://www.amcharts.com/support/support-info/free-support/).
+  [issue](https://github.com/amcharts/amcharts5/issues): anyone can, and the
+  amCharts team monitors them.
+* Guaranteed support comes with the amPlus subscription.
+  [Getting support](https://www.amcharts.com/support/support-info/get-support/)
+  explains how to contact us with a subscription, and where else to ask without
+  one.
 * A security problem: see [SECURITY.md](SECURITY.md).
 * Before sending a pull request: see [CONTRIBUTING.md](CONTRIBUTING.md).
 * Anything else: contact@amcharts.com.

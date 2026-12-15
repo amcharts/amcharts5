@@ -14,8 +14,9 @@ export interface IGanttDateAxisSettings<R extends AxisRenderer> extends IDateAxi
 
 export interface IGanttDateAxisDataItem extends IDateAxisDataItem {
 	/**
-	 * `true` once the user has marked this date by clicking the lower date
-	 * axis. Its grid line is then hidden, so only the mark shows.
+	 * Not used: it has no effect.
+	 *
+	 * @deprecated Will be removed in a later version.
 	 */
 	active?: boolean;
 }

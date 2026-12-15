@@ -167,7 +167,8 @@ export interface IMapSankeySeriesSettings extends IMapPolygonSeriesSettings {
 
 	/**
 	 * Stacks the bands at each node by the latitude of their other end, so
-	 * bands heading north sit above those heading south and don't cross.
+	 * bands heading north sit above those heading south and don't cross. With
+	 * `orientation: "vertical"`, by its longitude, from west to east.
 	 *
 	 * @default true
 	 */
@@ -944,6 +945,8 @@ export class MapSankeySeries extends MapPolygonSeries {
 		// vertical range for both sides so bands align like in a Sankey.
 		const nodePadding = this.get("nodePadding", 0.3);
 		const autoSort = this.get("autoSort", true);
+		// bands lie side by side from north to south, or from west to east
+		const side = this.get("orientation") == "vertical" ? "longitude" : "latitude";
 
 		// First: compute the unified stacking range at each node
 		const nodeSourceTotal = this._geoNodeSourceTotal; nodeSourceTotal.clear();
@@ -974,7 +977,7 @@ export class MapSankeySeries extends MapPolygonSeries {
 
 		sourceGroups.forEach((items, key) => {
 			if (autoSort) {
-				items.sort((a, b) => ((targetCoords.get(a)?.latitude || 0) - (targetCoords.get(b)?.latitude || 0)));
+				items.sort((a, b) => ((targetCoords.get(a)?.[side] || 0) - (targetCoords.get(b)?.[side] || 0)));
 			}
 			const ownTotal = nodeSourceTotal.get(key) || 0;
 			const range = nodeRange.get(key) || ownTotal;
@@ -990,7 +993,7 @@ export class MapSankeySeries extends MapPolygonSeries {
 		// Stack incoming flows (targetGroups) centered within the unified range
 		targetGroups.forEach((items, key) => {
 			if (autoSort) {
-				items.sort((a, b) => ((sourceCoords.get(a)?.latitude || 0) - (sourceCoords.get(b)?.latitude || 0)));
+				items.sort((a, b) => ((sourceCoords.get(a)?.[side] || 0) - (sourceCoords.get(b)?.[side] || 0)));
 			}
 			const ownTotal = nodeTargetTotal.get(key) || 0;
 			const range = nodeRange.get(key) || ownTotal;

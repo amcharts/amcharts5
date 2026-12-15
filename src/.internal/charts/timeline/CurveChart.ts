@@ -110,7 +110,7 @@ export class CurveChart extends XYChart {
 		this._updateMask(this.gridContainer);
 
 		this.series.each((series) => {
-			if ((series as XYSeries).get("maskBullets")) {
+			if ((series as XYSeries)._clipsBullets()) {
 				this._updateMask(series.bulletsContainer);
 			}
 			else {

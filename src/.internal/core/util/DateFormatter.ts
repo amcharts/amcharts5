@@ -114,13 +114,16 @@ export class DateFormatter extends Entity {
 		if ($type.isObject(format)) {
 
 			try {
-				const locales = this.get("intlLocales");
-				if (locales) {
-					return new Intl.DateTimeFormat(locales, <Intl.DateTimeFormatOptions>format).format(date);
+				let options = <Intl.DateTimeFormatOptions>format;
+				// the root's time zone, unless the format names its own
+				if (!options.timeZone && !ignoreTimezone) {
+					const timezone = this._root.timezone;
+					const timeZone = this._root.utc ? "UTC" : (timezone ? timezone.name : undefined);
+					if (timeZone) {
+						options = { ...options, timeZone: timeZone };
+					}
 				}
-				else {
-					return new Intl.DateTimeFormat(undefined, <Intl.DateTimeFormatOptions>format).format(date);
-				}
+				return new Intl.DateTimeFormat(this.get("intlLocales") || undefined, options).format(date);
 			}
 			catch (e) {
 				return "Invalid";
@@ -603,6 +606,9 @@ export class DateFormatter extends Entity {
 	 * it is and a number is read as a timestamp. A string that doesn't match
 	 * the format is passed to the `Date` constructor.
 	 *
+	 * The string is read as local time of the browser, or as UTC. The root's
+	 * `timezone` is not used.
+	 *
 	 * @param   source  Date string
 	 * @param   format  Format of the string, such as `"yyyy-MM-dd"`
 	 * @param   utc     Parse as UTC; the root's `utc` setting if not given
@@ -693,7 +699,7 @@ export class DateFormatter extends Entity {
 			"second": 0,
 			"millisecond": 0,
 			"timestamp": <any>null,
-			"offset": 0,
+			"offset": <number | undefined>undefined, // minutes to UTC, if the string has its own offset
 			"utc": utc
 		}
 
@@ -1042,7 +1048,7 @@ export class DateFormatter extends Entity {
 
 			// Adjust time zone
 			if (parsedIndexes.zone > -1) {
-				resValues.offset = this.resolveTimezoneOffset(new Date(resValues.year, resValues.month, resValues.day), matches[parsedIndexes.zone]);
+				resValues.offset = this._minutesToUTC(matches[parsedIndexes.zone]);
 			}
 
 			// ISO
@@ -1060,18 +1066,18 @@ export class DateFormatter extends Entity {
 					resValues.utc = true;
 				}
 				else if (matches[parsedIndexes.iso + 7] != "") {
-					resValues.offset = this.resolveTimezoneOffset(new Date(resValues.year, resValues.month, resValues.day), matches[parsedIndexes.iso + 7]);
+					resValues.offset = this._minutesToUTC(matches[parsedIndexes.iso + 7]);
 				}
 			}
 
 			// Create Date object
-			if (resValues.utc) {
+			if (resValues.utc || resValues.offset !== undefined) {
 				res = new Date(Date.UTC(
 					resValues.year,
 					resValues.month,
 					resValues.day,
 					resValues.hour,
-					resValues.minute,
+					resValues.minute + (resValues.offset || 0),
 					resValues.second,
 					resValues.millisecond
 				));
@@ -1082,7 +1088,7 @@ export class DateFormatter extends Entity {
 					resValues.month,
 					resValues.day,
 					resValues.hour,
-					resValues.minute + resValues.offset,
+					resValues.minute,
 					resValues.second,
 					resValues.millisecond
 				);
@@ -1098,28 +1104,13 @@ export class DateFormatter extends Entity {
 		return res;
 	}
 
-	protected resolveTimezoneOffset(date: Date, zone: string): number {
-		let value = zone.match(/([+\-]?)([0-9]{2}):?([0-9]{2})/);
-		if (value) {
-			let match = zone.match(/([+\-]?)([0-9]{2}):?([0-9]{2})/)!;
-			let dir = match[1];
-			let hour = match[2];
-			let minute = match[3];
-			let offset = parseInt(hour) * 60 + parseInt(minute);
-
-			// Adjust offset
-			// Making it negative does not seem to make sense, but it's right
-			// because of how JavaScript calculates GMT offsets
-			if (dir == "+") {
-				offset *= -1;
-			}
-
-			// Check the difference in offset
-			let originalOffset = (date || new Date()).getTimezoneOffset();
-			let diff = offset - originalOffset;
-			return diff;
+	// Minutes to add to the time in a zone such as `+0900` or `-05:00` to get UTC
+	protected _minutesToUTC(zone: string): number | undefined {
+		const match = zone.match(/([+\-]?)([0-9]{2}):?([0-9]{2})/);
+		if (match) {
+			const minutes = parseInt(match[2]) * 60 + parseInt(match[3]);
+			return match[1] == "+" ? -minutes : minutes;
 		}
-		return 0;
 	}
 
 	/**

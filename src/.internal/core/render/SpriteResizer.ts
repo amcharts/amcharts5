@@ -229,6 +229,13 @@ export class SpriteResizer extends Container {
 		}
 	}
 
+	protected _dispose() {
+		if (this._positionDP) {
+			this._positionDP.dispose();
+		}
+		super._dispose();
+	}
+
 	protected _updatePositions() {
 		const sprite = this.get("sprite");
 		if (sprite) {

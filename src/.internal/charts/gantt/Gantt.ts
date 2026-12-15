@@ -394,7 +394,8 @@ export class Gantt extends Container {
 		// so that grid would be hidden if axis range is added
 		ganttAxisRenderrerMinor.grid.template.adapters.add("forceHidden", (forceHidden, target) => {
 			const dataItem = target.dataItem as DataItem<IGanttDateAxisDataItem>;
-			if (dataItem && dataItem.get("active")) {
+			const date = dataItem && dataItem.get("endValue");
+			if (date != null && $array.any(xAxisMinor.axisRanges.values, (axisRange) => axisRange.get("value") === date)) {
 				return true;
 			}
 			return forceHidden;
@@ -438,7 +439,6 @@ export class Gantt extends Container {
 						})
 						// add axis range if not exists
 						if (!found) {
-							dataItem.set("active", true);
 							this.markDate(value);
 						}
 					}
@@ -788,12 +788,13 @@ export class Gantt extends Container {
 			}
 		}
 
-		const dataObject: any = {
-			name: name,
-			id: uid
-		}
+		const yAxis = this.yAxis;
+		const dataObject: any = {};
+		dataObject[yAxis.get("nameField", "name")] = name;
+		dataObject[yAxis.get("idField", "id")] = uid;
+		dataObject[yAxis.get("categoryField", "id")] = uid;
 		if (parentId) {
-			dataObject["parentId"] = parentId;
+			dataObject[yAxis.get("parentIdField", "parentId")] = parentId;
 		}
 		// Add the category data
 		let index = 0;
@@ -832,13 +833,13 @@ export class Gantt extends Container {
 		// Add the task data with slightly offset start time to avoid overlapping
 		const baseDuration = this.xAxis.baseDuration();
 
-		const seriesDataObject: any = {
-			start: start,
-			duration: duration,
-			progress: progress,
-			id: uid,
-			name: name
-		}
+		const series = this.series;
+		const seriesDataObject: any = { name: name };
+		seriesDataObject[series.get("openValueXField", "start")] = start;
+		seriesDataObject[series.get("durationField", "duration")] = duration;
+		seriesDataObject[series.get("progressField", "progress")] = progress;
+		seriesDataObject[series.get("idField", "id")] = uid;
+		seriesDataObject[series.get("categoryYField", "id")] = uid;
 
 		// create link to previous task if needed
 		if (linkToPrevious && previousDataItem) {

@@ -7,6 +7,7 @@ import type { GraphicsOp, GraphicsPaint } from "../scene/GraphicsData";
 import { LinearGradientDef, RadialGradientDef, PatternDef, RasterPatternDef } from "../scene/Paint";
 import { measureText, layoutText, layoutCircularText, ignoreFontWeight } from "../scene/TextLayout";
 import { InteractionManager } from "../scene/Interaction";
+import { GeometricHitTester } from "../scene/HitTest";
 import { SceneNode, SceneContainer, SceneGraphics, SceneText, SceneTextStyle, SceneRadialText, SceneImage, ScenePivot } from "../scene/SceneNode";
 import type { IBounds } from "../../util/IBounds";
 import type { IPoint } from "../../util/IPoint";
@@ -1409,6 +1410,9 @@ export class CanvasRenderer extends ArrayDisposer implements IRenderer, IDispose
 	public _hitStale: boolean = true;
 	protected _ghostRoot: SceneNode | undefined;
 
+	// Answers where anti-aliasing on the hit canvas blends two elements
+	protected _hitTester: GeometricHitTester = new GeometricHitTester();
+
 	/**
 	 * @ignore
 	 */
@@ -1788,6 +1792,7 @@ export class CanvasRenderer extends ArrayDisposer implements IRenderer, IDispose
 
 			this._hitStale = false;
 			ghostLayer.imageArray = undefined;
+			this._hitTester.invalidate();
 
 			// Layers waiting for the next render are not drawn on now
 			const waiting = this.layers.filter((layer) => layer && layer.dirty);
@@ -1930,9 +1935,24 @@ export class CanvasRenderer extends ArrayDisposer implements IRenderer, IDispose
 			return false;
 		}
 		const colorId = Color.fromRGB(pixel.data[0], pixel.data[1], pixel.data[2]).toCSS();
-		const hit = this._colorMap[colorId];
 
-		return hit;
+		const hit = this._colorMap[colorId];
+		if (hit) {
+			return hit;
+		}
+
+		// A color of no element: anti-aliasing blended two
+		const margin = this._ghostLayer.margin;
+		return this._hitBlended({
+			x: (point.x - bbox.left) / bbox.width * (this._calculatedWidth + margin.left + margin.right) - margin.left,
+			y: (point.y - bbox.top) / bbox.height * (this._calculatedHeight + margin.top + margin.bottom) - margin.top,
+		}) || false;
+	}
+
+	protected _hitBlended(point: IPoint): SceneNode | undefined {
+		if (this._ghostRoot) {
+			return this._hitTester.hit(this._ghostRoot, this.defaultLayer, point);
+		}
 	}
 
 	getObjectAtPoint(point: IPoint): SceneNode | undefined {
@@ -1943,9 +1963,8 @@ export class CanvasRenderer extends ArrayDisposer implements IRenderer, IDispose
 			return undefined;
 		}
 		const colorId = Color.fromRGB(data[0], data[1], data[2]).toCSS();
-		const hit = this._colorMap[colorId];
 
-		return hit;
+		return this._colorMap[colorId] || this._hitBlended(point);
 	}
 
 	removeHovering(graphics: SceneNode) {

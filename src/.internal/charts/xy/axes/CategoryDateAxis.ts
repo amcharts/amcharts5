@@ -183,7 +183,7 @@ export class CategoryDateAxis<R extends AxisRenderer> extends CategoryAxis<R> {
 
 			let value = Number(dataItem.get("category"));
 			let date = new Date(value);
-			let unitValue = $time.getUnitValue(date, gridInterval.timeUnit);
+			let unitValue = $time.getUnitValue(date, gridInterval.timeUnit, this._root.utc, this._root.timezone);
 
 			format = formats[gridInterval.timeUnit];
 			let added = false;
@@ -191,7 +191,7 @@ export class CategoryDateAxis<R extends AxisRenderer> extends CategoryAxis<R> {
 			if (gridInterval.timeUnit != "year" && gridInterval.timeUnit != "week") {
 				if (nextGridUnit && this.get("markUnitChange") && $type.isNumber(previousValue)) {
 
-					if ($time.checkChange(value, previousValue, nextGridUnit, this._root.utc)) {
+					if ($time.checkChange(value, previousValue, nextGridUnit, this._root.utc, this._root.timezone)) {
 						format = this.get("periodChangeDateFormats")![gridInterval.timeUnit];
 
 						if (index - frequency * 0.5 < previousIndex) {

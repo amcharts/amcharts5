@@ -11,12 +11,13 @@ import type { MapChart } from "../../charts/map/MapChart";
 import type { CurveChart } from "../../charts/timeline/CurveChart";
 import type { Gantt } from "../../charts/gantt/Gantt";
 import type { StockChart } from "../../charts/stock/StockChart";
-import type { Hierarchy } from "../../charts/hierarchy/Hierarchy";
+import type { Hierarchy, IHierarchyDataItem } from "../../charts/hierarchy/Hierarchy";
 import type { Legend } from "../../core/render/Legend";
 import type { HeatLegend } from "../../core/render/HeatLegend";
 import type { Axis } from "../../charts/xy/axes/Axis";
 import type { CategoryAxis } from "../../charts/xy/axes/CategoryAxis";
 
+import type { ZoomTools } from "../../core/render/ZoomTools";
 import { Container } from "../../core/render/Container";
 import { DataItem } from "../../core/render/Component";
 import { Color } from "../../core/util/Color";
@@ -141,8 +142,8 @@ export class ChartSerializer extends Serializer {
 	}
 
 	/**
-	 * Clears what the serializer remembers from an earlier `serializeAll()`.
-	 * Call it before serializing again with the same serializer.
+	 * Clears what the serializer remembers from an earlier `serializeAll()`,
+	 * which also does this when it starts.
 	 */
 	public reset(): void {
 		this._palette = undefined;
@@ -177,6 +178,7 @@ export class ChartSerializer extends Serializer {
 	 * @return          Config
 	 */
 	public serializeAll(source: Container): any {
+		this.reset();
 
 		// This will go as deep in the structure to find either chart or a series,
 		// then will pass on to specialized serializers
@@ -1368,11 +1370,52 @@ export class ChartSerializer extends Serializer {
 		this._notSupported(source, result);
 	}
 
+	public serialize(source: unknown, depth: number = 0, full: boolean = false, forceParse: boolean = false): unknown {
+		const result: any = super.serialize(source, depth, full, forceParse);
+		if (source instanceof Entity && source.isType<ZoomTools>("ZoomTools") && result && result.settings && result.settings.target) {
+			const path = this._elementPath(source, source.get("target"));
+			if (path) {
+				result.settings.target = path;
+			}
+		}
+		return result;
+	}
+
+	// The way from an element to one it is in, or to a child of one: `@self.parent.children.getIndex(0)`
+	private _elementPath(source: Sprite, target: any): string | undefined {
+		let path = "@self";
+		for (let parent = source.parent; parent; parent = parent.parent) {
+			path += ".parent";
+			if (parent === target) {
+				return path;
+			}
+			const index = parent.children.indexOf(target);
+			if (index != -1) {
+				return path + ".children.getIndex(" + index + ")";
+			}
+		}
+	}
+
 	private _processHierarchy(source: Hierarchy, result: any) {
-		const selectedDataItem = source.get("selectedDataItem");
-		if (selectedDataItem) {
-			const index = source.dataItems.indexOf(selectedDataItem);
-			result.settings.selectedDataItem = "@self.dataItems." + index;
+		// chosen in code, not by a click
+		if (source.isUserSetting("selectedDataItem") && !source.isComputedSetting("selectedDataItem")) {
+			const path = this._dataItemPath(source, source.get("selectedDataItem"));
+			if (path) {
+				this._maybeInit(result, "settings", {});
+				result.settings.selectedDataItem = path;
+			}
+		}
+	}
+
+	// Where a hierarchy's data item is, e.g. `@self.dataItems.0.get('children').1`
+	private _dataItemPath(source: Hierarchy, dataItem?: DataItem<IHierarchyDataItem>): string | undefined {
+		if (dataItem) {
+			const parent = dataItem.get("parent");
+			const index = (parent ? parent.get("children", []) : source.dataItems).indexOf(dataItem as any);
+			const base = parent ? this._dataItemPath(source, parent) : "@self";
+			if (index >= 0 && base) {
+				return base + (parent ? ".get('children')." : ".dataItems.") + index;
+			}
 		}
 	}
 

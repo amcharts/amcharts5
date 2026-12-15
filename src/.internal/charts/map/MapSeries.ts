@@ -325,10 +325,11 @@ export abstract class MapSeries extends Series {
 						let id: string = feature[idField];
 
 						// GeoJSON allows `"properties": null`
-						const properties: any = feature.properties || {};
+						let properties: any = feature.properties || {};
 
 						if (geodataNames && geodataNames[id]) {
-							properties.name = geodataNames[id];
+							// a copy: the geodata may be shared with other maps
+							properties = { ...properties, name: geodataNames[id] };
 						}
 
 						if (this._types.indexOf(type) != -1) {

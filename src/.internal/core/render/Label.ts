@@ -130,9 +130,10 @@ export interface ILabelSettings extends IContainerSettings {
 	oversizedBehavior?: "none" | "hide" | "fit" | "wrap" | "wrap-no-break" | "truncate";
 
 	/**
-	 * Lets truncation cut words in the middle. Wrapping does not use it.
-	 *
-	 * @default false
+	 * Whether a word can be cut in the middle when the text is shortened. The
+	 * default is `true` for `oversizedBehavior: "truncate"`, and `false` for
+	 * `maxChars`. With `false` the text is cut between words, unless not even
+	 * one word fits. Wrapping does not use it.
 	 */
 	breakWords?: boolean;
 
@@ -216,8 +217,10 @@ export interface ILabelSettings extends IContainerSettings {
 	shadowOpacity?: number;
 
 	/**
-	 * Maximum number of characters in the label. A longer `text` is cut, using
-	 * the `breakWords` and `ellipsis` settings.
+	 * Maximum number of characters in the label, counted after placeholders
+	 * such as `{name}` are filled in and without formatting codes such as
+	 * `[bold]`. A longer `text` is cut, using the `breakWords` and `ellipsis`
+	 * settings.
 	 *
 	 * @since 5.7.2
 	 */
@@ -439,9 +442,12 @@ export class Label extends Container {
 		}
 	}
 
+	// turned by the library: the text keeps the size limits it has when flat
+	public _keepMaxSize?: boolean;
+
 	protected _setMaxDimentions() {
 		const rotation = $math.normalizeAngle(this.get("rotation", 0));
-		const vertical = rotation == 90 || rotation == 270;
+		const vertical = !this._keepMaxSize && (rotation == 90 || rotation == 270);
 		const text = this._text;
 
 		// Padding is in the label's own frame: its width is padded left and right,

@@ -569,10 +569,7 @@ export function round(date: Date, unit: TimeUnit, count: number, firstDateOfWeek
 
 				let month = date.getUTCMonth();
 				if (count > 1) {
-					// only do this if count is 2, 3, 4, and 6
-					if (count == 2 || count == 3 || count == 4 || count == 6) {
-						month = Math.floor(month / count) * count;
-					}
+					month = Math.floor(month / count) * count;
 				}
 
 				date.setUTCMonth(month, 1);
@@ -817,7 +814,12 @@ export function chooseInterval(index: number, duration: number, gridCount: numbe
 /**
  * @ignore
  */
-export function getUnitValue(date: Date, unit: TimeUnit) {
+export function getUnitValue(date: Date, unit: TimeUnit, utc?: boolean, timezone?: Timezone) {
+	if (utc || timezone) {
+		// the same clock time, as a date local to the browser
+		const d = utc ? date : new Date(date.getTime() - Math.round(timezone!.offsetUTC(date) * 60000));
+		date = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+	}
 	switch (unit) {
 		case "day":
 			return date.getDate();

@@ -39,8 +39,9 @@ export interface IAccelerationBandsEvents extends IIndicatorEvents {
 
 /**
  * Acceleration Bands indicator: bands above the high and below the low that
- * widen as the high-low range grows, and their middle line, each averaged over
- * `period`. Drawn over the main series.
+ * widen as the high-low range grows, and between them the simple moving average
+ * of `field` (the close by default), each averaged over `period`. Drawn over
+ * the main series.
  *
  * @see {@link https://docs.amcharts.com/v5/charts/stock/indicators/} for more info
  */
@@ -217,7 +218,7 @@ export class AccelerationBands extends Indicator {
                     const ff = (((high - low) / (sum / 2)) * 1000) * factor;
                     dataItem._upper = (high * (1 + 2 * ff));
                     dataItem._lower = (low * (1 - 2 * ff));
-                    dataItem._average = dataItem._lower + (dataItem._upper - dataItem._lower) / 2;
+                    dataItem._average = dataItem.value_y;
                 }
             }
 

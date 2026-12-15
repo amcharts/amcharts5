@@ -135,4 +135,18 @@ export class AxisLabel extends Label implements IAxisLabel {
 	 * @ignore
 	 */
 	public _keepInView?: () => void;
+
+	/**
+	 * Height of a slanted label's text as last drawn, for `autoLabels`.
+	 *
+	 * @ignore
+	 */
+	public _slantHeight?: number;
+
+	/**
+	 * Width of an HTML label that can't wrap any narrower, for `autoLabels`.
+	 *
+	 * @ignore
+	 */
+	public _wrapLeast?: number;
 }

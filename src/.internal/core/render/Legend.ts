@@ -673,12 +673,12 @@ export class Legend extends Series {
 			if (item.show && item.isHidden && (item.isHidden() || item.get("visible") === false)) {
 				item.show();
 				container.set("disabled", false);
-				this._root.readerAlert(this._t("%1 shown", this._root.locale, labelText));
+				this._root._readerAlertText(this._t("%1 shown", this._root.locale, labelText));
 			}
 			else if (item.hide) {
 				item.hide();
 				container.set("disabled", true);
-				this._root.readerAlert(this._t("%1 hidden", this._root.locale, labelText));
+				this._root._readerAlertText(this._t("%1 hidden", this._root.locale, labelText));
 			}
 		})
 	}

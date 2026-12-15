@@ -236,7 +236,7 @@ export class RadarChart extends XYChart {
 		this._updateMask(this.gridContainer, innerRadius, radius);
 
 		this.series.each((series) => {			
-			if ((series as XYSeries).get("maskBullets")) {
+			if ((series as XYSeries)._clipsBullets()) {
 				this._updateMask(series.bulletsContainer, innerRadius, radius);
 			}
 			else {

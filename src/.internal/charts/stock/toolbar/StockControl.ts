@@ -213,8 +213,13 @@ export class StockControl extends Entity {
 	public _beforeChanged() {
 		super._beforeChanged();
 
-		if (this.isDirty("visible") && !this.get("visible")) {
-			this.getPrivate("button")!.style.display = "none";
+		if (this.isDirty("visible")) {
+			if (!this.get("visible")) {
+				this.getPrivate("button")!.style.display = "none";
+			}
+			else if (this._prevSettings.visible === false) {
+				this.show();
+			}
 		}
 
 		if (this.isDirty("forceHidden") && this.get("forceHidden")) {
