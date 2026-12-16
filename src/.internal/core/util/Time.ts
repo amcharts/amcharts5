@@ -812,6 +812,22 @@ export function chooseInterval(index: number, duration: number, gridCount: numbe
 }
 
 /**
+ * Returns the day of the week (`0` for Sunday) as the root shows it, with its
+ * `utc` and `timezone` settings.
+ *
+ * @ignore
+ */
+export function getWeekday(date: Date, root: Root): number {
+	if (root.utc) {
+		return date.getUTCDay();
+	}
+	if (root.timezone) {
+		return root.timezone.parseDate(date).weekday;
+	}
+	return date.getDay();
+}
+
+/**
  * @ignore
  */
 export function getUnitValue(date: Date, unit: TimeUnit, utc?: boolean, timezone?: Timezone) {

@@ -9,6 +9,7 @@ import type { GanttCategoryAxisRenderer } from "./GanttCategoryAxisRenderer";
 import type { GanttDateAxis } from "./GanttDateAxis";
 import type { GanttDateAxisRenderer } from "./GanttDateAxisRenderer";
 import type { Sprite } from "../../core/render/Sprite";
+import type { IDisposer } from "../../core/util/Disposer";
 
 import { ColumnSeries, IColumnSeriesPrivate, IColumnSeriesSettings, IColumnSeriesDataItem, IColumnSeriesAxisRange } from "../xy/series/ColumnSeries";
 import { Container } from "../../core/render/Container";
@@ -868,9 +869,12 @@ export class GanttSeries extends ColumnSeries {
 				}
 			});
 
+			// parents get their dates first, so no bar below is judged on old ones
 			$array.each(this.dataItems, (dataItem) => {
 				this._adjustParentValues(dataItem);
+			});
 
+			$array.each(this.dataItems, (dataItem) => {
 				const children = dataItem.get("children");
 				const startGrip = dataItem.get("startGrip");
 				const endGrip = dataItem.get("endGrip");
@@ -907,7 +911,7 @@ export class GanttSeries extends ColumnSeries {
 				let zeroRectangle = dataItem.get("zeroRectangle");
 				const column = dataItem.get("graphics") as RoundedRectangle;
 				const maskedContainer = dataItem.get("maskedContainer");
-				const fill = categoryAxisDataItem.get("customColor", categoryAxisDataItem.get("color"));
+				const fill = categoryAxisDataItem ? categoryAxisDataItem.get("customColor", categoryAxisDataItem.get("color")) : undefined;
 
 				if (zeroRectangle) {
 					let height = 20;
@@ -1377,17 +1381,42 @@ export class GanttSeries extends ColumnSeries {
 	}
 
 	protected _afterDataChange(): void {
-		const yAxis = this.get("yAxis") as GanttCategoryAxis<GanttCategoryAxisRenderer>;
 		$array.each(this.dataItems, (dataItem) => {
 			this._fixValues(dataItem, "duration");
+		})
+		this._linkCategoryAxisDataItems();
+
+		this.get("yAxis").markDirtyTree();
+		super._afterDataChange();
+	}
+
+	// each task's listener on its row's duration
+	protected _rowDurationDps: WeakMap<DataItem<any>, IDisposer> = new WeakMap();
+
+	/**
+	 * Links each task to its row on the category axis. The axis calls it too,
+	 * when its rows are set after the tasks.
+	 *
+	 * @ignore
+	 */
+	public _linkCategoryAxisDataItems(): void {
+		const yAxis = this.get("yAxis") as GanttCategoryAxis<GanttCategoryAxisRenderer>;
+		let changed = false;
+		$array.each(this.dataItems, (dataItem) => {
 			const category = dataItem.get("categoryY");
 
 			if (category) {
 				const categoryAxisDataItem = yAxis.dataItems.find((item) => item.get("category") === category);
+				if (categoryAxisDataItem === dataItem.get("categoryAxisDataItem")) {
+					return;
+				}
+				changed = true;
 
 				dataItem.set("categoryAxisDataItem", categoryAxisDataItem);
+				this._rowDurationDps.get(dataItem)?.dispose();
+				this._rowDurationDps.delete(dataItem);
 				if (categoryAxisDataItem) {
-					categoryAxisDataItem.on("duration", () => {
+					this._rowDurationDps.set(dataItem, categoryAxisDataItem.on("duration", () => {
 						const duration = categoryAxisDataItem.get("duration");
 						const children = dataItem.get("children");
 						if (!children || children.length === 0) {
@@ -1396,13 +1425,14 @@ export class GanttSeries extends ColumnSeries {
 								this._fixValues(dataItem, "duration");
 							}
 						}
-					})
+					}));
 				}
 			}
 		})
 
-		this.get("yAxis").markDirtyTree();
-		super._afterDataChange();
+		if (changed) {
+			this.markDirtyValues();
+		}
 	}
 
 	protected _updateLinks() {
@@ -1473,7 +1503,7 @@ export class GanttSeries extends ColumnSeries {
 
 					let firstPoint = { x: point.x + endRadius, y: point.y };
 
-					if (dataItem.get("duration", 0) === 0) {
+					if (dataItem.get("duration", 0) === 0 && categoryDataItem) {
 						let y0 = rowAt(tops, categoryDataItem.get("index", 0), 0);
 						let y1 = rowAt(bottoms, categoryDataItem.get("index", 0), 1);
 						y0 = yRenderer.positionToCoordinate(y0);
@@ -1618,7 +1648,7 @@ export class GanttSeries extends ColumnSeries {
 		const categoryAxisDataItem = dataItem.get("categoryAxisDataItem") as DataItem<IGanttCategoryAxisDataItem>;
 		const fill = categoryAxisDataItem ? categoryAxisDataItem.get("customColor", categoryAxisDataItem.get("color")) : undefined;
 
-		dataItem.setRaw("name", categoryAxisDataItem.get("name"));
+		dataItem.setRaw("name", categoryAxisDataItem?.get("name"));
 
 		const startBullet = dataItem.get("startBullet");
 		startBullet?.setAll({
@@ -1791,6 +1821,8 @@ export class GanttSeries extends ColumnSeries {
 	 */
 	public disposeDataItem(dataItem: DataItem<this["_dataItemSettings"]>) {
 		super.disposeDataItem(dataItem);
+		this._rowDurationDps.get(dataItem)?.dispose();
+		this._rowDurationDps.delete(dataItem);
 
 		const container = dataItem.get("container");
 		if (container) {
@@ -2121,9 +2153,7 @@ export class GanttSeries extends ColumnSeries {
 			const holidays = this.gantt.get("holidays", []);
 			const weekends = this.gantt.get("weekends", [0, 6]);
 
-			const date = new Date(value);
-
-			if (weekends.includes(date.getDay())) {
+			if (weekends.includes($time.getWeekday(new Date(value), this.root))) {
 				return true;
 			}
 

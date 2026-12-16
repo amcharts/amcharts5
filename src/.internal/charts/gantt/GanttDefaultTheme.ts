@@ -177,7 +177,7 @@ export class GanttDefaultTheme extends Theme {
 					const weekends = axis.gantt?.get("weekends", [0, 6]);
 					axisFill.set("visible", false);
 					if (gridInterval.timeUnit == "day") {
-						let weekDay = new Date(value).getDay();
+						let weekDay = $time.getWeekday(new Date(value), axis.root);
 						const duration = endValue - value;
 						const dayDuration = $time.getDuration("day", 1);
 

@@ -622,8 +622,9 @@ export class GanttCategoryAxis<R extends GanttCategoryAxisRenderer> extends Cate
 	 * @return            Series data item
 	 */
 	public getSeriesDataItem(dataItem: DataItem<IGanttCategoryAxisDataItem>): DataItem<IGanttSeriesDataItem> | undefined {
-		if (dataItem.get("seriesDataItem")) {
-			return dataItem.get("seriesDataItem");
+		const seriesDataItem = dataItem.get("seriesDataItem");
+		if (seriesDataItem && !seriesDataItem.isDisposed()) {
+			return seriesDataItem;
 		}
 		const gantt = this.gantt;
 		if (gantt) {
@@ -715,6 +716,11 @@ export class GanttCategoryAxis<R extends GanttCategoryAxisRenderer> extends Cate
 
 	public _afterDataChange(): void {
 		super._afterDataChange();
+
+		// tasks set before their rows find them now
+		this.gantt?.series?._linkCategoryAxisDataItems();
+		this.markDirtyTree();
+
 		const chart = this.chart;
 
 		if (chart) {

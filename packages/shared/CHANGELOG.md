@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.3] - 2026-12-16
+
+### Fixed
+- `Gantt`: setting task data before category data caused an error, as did a task with no matching category or a category removed while its task stayed.
+- `Gantt`: with `root.utc` or `root.timezone` set, weekends were shaded and skipped on the wrong days.
+- `ChartSerializer`: a second `serializeAll()` call on the same serializer caused an error if the chart had colors set in code.
+
+
 ## [5.25.2] - 2026-12-15
 
 ### Added

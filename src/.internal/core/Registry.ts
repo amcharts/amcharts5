@@ -5,7 +5,7 @@ export class Registry {
 	/**
 	 * Currently running version of amCharts.
 	 */
-	readonly version: string = "5.25.2";
+	readonly version: string = "5.25.3";
 
 	/**
 	 * List of applied licenses.

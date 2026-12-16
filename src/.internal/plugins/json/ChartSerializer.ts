@@ -146,6 +146,10 @@ export class ChartSerializer extends Serializer {
 	 * which also does this when it starts.
 	 */
 	public reset(): void {
+		if (this._paletteSet) {
+			this._paletteSet.dispose();
+			this._paletteSet = undefined;
+		}
 		this._palette = undefined;
 		this._disableDataSerialization = false;
 		this._pendingSeriesRefs = [];
