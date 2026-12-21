@@ -398,7 +398,7 @@ export class SettingsModal extends Modal {
 		if (this.get("showResetLink", true)) {
 			const resetLink = document.createElement("a");
 			resetLink.className = "am5-modal-link am5-modal-table-cell am5-modal-link-reset";
-			resetLink.innerHTML = this._root.language.translateAny("Reset to default");
+			resetLink.innerHTML = this._root._sanitizeHTML(this._root.language.translateAny("Reset to default"));
 			resetLink.setAttribute("role", "button");
 			resetLink.setAttribute("tabindex", "0");
 			table.appendChild(resetLink);

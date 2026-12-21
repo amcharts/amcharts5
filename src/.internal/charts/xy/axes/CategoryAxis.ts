@@ -583,6 +583,10 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 		let categoryLocation = dataItem.get("categoryLocation", 0);
 		let endCategoryLocation = dataItem.get("endCategoryLocation", 1);
 
+		// a range set by its share of the axis
+		const relative = dataItem.get("position");
+		const endRelative = dataItem.get("endPosition");
+
 		let index: number | undefined = dataItem.get("index");
 
 		if (!$type.isNumber(index)) {
@@ -611,7 +615,7 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 		if (dataItem.get("isRange")) {
 			fillEndIndex = endIndex;
 
-			if (!$type.isNumber(index)) {
+			if (!$type.isNumber(index) && !$type.isNumber(relative)) {
 				this._toggleDataItem(dataItem, false);
 				return;
 			}
@@ -621,6 +625,19 @@ export class CategoryAxis<R extends AxisRenderer> extends Axis<R> {
 		}
 
 		fillEndPosition = this.indexToPosition(fillEndIndex, endCategoryLocation);
+
+		if ($type.isNumber(relative)) {
+			position = relative;
+			if (!endCategory) {
+				endPosition = position;
+				fillEndPosition = position;
+			}
+		}
+
+		if ($type.isNumber(endRelative)) {
+			endPosition = endRelative;
+			fillEndPosition = endRelative;
+		}
 
 		// `autoLabels`: a label stays in the middle of its category when others are skipped, and its tick with it
 		const labelCount = renderer.get("autoLabels") && !dataItem.get("isRange") ? 1 : count;

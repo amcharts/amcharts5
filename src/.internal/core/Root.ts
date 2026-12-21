@@ -3640,7 +3640,8 @@ export class Root implements IDisposer {
 				"fontWeight",
 				"fontStyle",
 				"fontVariant",
-				"textDecoration"
+				"textDecoration",
+				"textAlign"
 			];
 			$array.each(strtingSettings, (setting: any) => {
 				const value = target.get(setting);
@@ -3656,6 +3657,10 @@ export class Root implements IDisposer {
 					htmlElement.style[setting] = "";
 				}
 			});
+
+			// the direction the chart draws the text in, so `start` and `end` match it
+			const text = (target as any).text;
+			htmlElement.style.direction = text && text._direction ? text._direction() : this._direction();
 
 			// Init and reset scale / rotation
 			const scale = target.compositeScale() || 1;

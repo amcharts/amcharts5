@@ -268,6 +268,33 @@ export interface IAxisDataItem extends IComponentDataItem {
 	 */
 	above?: boolean
 
+	/**
+	 * Where an axis range starts, as a share of the axis, from `0` (its start)
+	 * to `1` (its end), e.g. `0.5` for the middle. Used instead of `value` or
+	 * `category`.
+	 *
+	 * The axis is counted whole, from its minimum to its maximum, including
+	 * `extraMin` and `extraMax`, and not just the part zoomed in. On a
+	 * logarithmic axis, it's a share of the values: `0.5` is halfway between
+	 * the minimum and the maximum.
+	 *
+	 * `affectsMinMax` has no effect on such a range. A label of the range can
+	 * show it with `{position}`, with `populateText: true`.
+	 *
+	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/axis-ranges/#relative-position} for more info
+	 * @since 5.25.4
+	 */
+	position?: number;
+
+	/**
+	 * Where an axis range ends, as a share of the axis, from `0` to `1`. Used
+	 * instead of `endValue` or `endCategory`.
+	 *
+	 * @see {@link https://docs.amcharts.com/v5/charts/xy-chart/axes/axis-ranges/#relative-position} for more info
+	 * @since 5.25.4
+	 */
+	endPosition?: number;
+
 }
 
 /**

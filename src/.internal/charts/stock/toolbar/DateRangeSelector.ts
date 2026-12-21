@@ -162,7 +162,7 @@ export class DateRangeSelector extends StockControl {
 
 		const fromLabel = document.createElement("div");
 		fromLabel.className = "am5stock-small";
-		fromLabel.innerHTML = this._root.language.translate("From %1", undefined, "");
+		fromLabel.innerHTML = this._root._sanitizeHTML(this._root.language.translate("From %1", undefined, ""));
 		fromGroup.appendChild(fromLabel);
 
 		const fromField = document.createElement("input");
@@ -187,7 +187,7 @@ export class DateRangeSelector extends StockControl {
 
 		const toLabel = document.createElement("div");
 		toLabel.className = "am5stock-small";
-		toLabel.innerHTML = this._root.language.translate("To %1", undefined, "");
+		toLabel.innerHTML = this._root._sanitizeHTML(this._root.language.translate("To %1", undefined, ""));
 		toGroup.appendChild(toLabel);
 
 		const toField = document.createElement("input");

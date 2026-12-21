@@ -65,12 +65,16 @@ export interface ISankeySettings extends IFlowSettings {
 	linkTension?: number;
 
 	/**
-	 * A custom function to use when sorting nodes.
+	 * Order of the nodes in each column. `null` keeps the order of the data;
+	 * `"auto"` lets the nodes change places while the layout settles, so that
+	 * fewer links cross; `"descending"` puts the biggest node first (on top,
+	 * or on the left when vertical), `"ascending"` the smallest; a function
+	 * sorts each column once, before the layout.
 	 *
-	 * @todo test
-	 * @ignore
+	 * @default null
+	 * @since 5.25.4
 	 */
-	nodeSort?: (a: d3sankey.SankeyNodeMinimal<{}, {}>, b: d3sankey.SankeyNodeMinimal<{}, {}>) => number | null;
+	nodeSort?: null | "auto" | "descending" | "ascending" | ((a: d3sankey.SankeyNodeMinimal<{}, {}>, b: d3sankey.SankeyNodeMinimal<{}, {}>) => number | null);
 
 	/**
 	 * Function that orders the links where they meet a node. `null` keeps the
@@ -259,7 +263,19 @@ export class Sankey extends Flow {
 				d3Sankey.size([w, h]);
 				d3Sankey.nodePadding(this.get("nodePadding", 10));
 				d3Sankey.nodeWidth(this.get("nodeWidth", 10));
-				d3Sankey.nodeSort(this.get("nodeSort", null) as any);
+				const nodeSort = this.get("nodeSort", null);
+				let sort: any = nodeSort;
+				if (nodeSort === "auto") {
+					// d3's own sorting, by position as the layout settles, is the one it uses when none is set
+					sort = undefined;
+				}
+				else if (nodeSort === "descending") {
+					sort = (a: d3sankey.SankeyNodeMinimal<{}, {}>, b: d3sankey.SankeyNodeMinimal<{}, {}>) => (b.value || 0) - (a.value || 0);
+				}
+				else if (nodeSort === "ascending") {
+					sort = (a: d3sankey.SankeyNodeMinimal<{}, {}>, b: d3sankey.SankeyNodeMinimal<{}, {}>) => (a.value || 0) - (b.value || 0);
+				}
+				d3Sankey.nodeSort(sort);
 				(d3Sankey as any).linkSort(this.get("linkSort") as any);
 
 				switch (this.get("nodeAlign")) {

@@ -5,6 +5,26 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.4] - 2026-12-21
+
+### Added
+- Axis range data item settings `position` and `endPosition`: where a range starts and ends as a share of the axis (`0` to `1`), instead of a value, date or category. [More info](https://docs.amcharts.com/v5/charts/xy-chart/axes/axis-ranges/#relative-position).
+- `Sankey` setting `nodeSort` accepts `"auto"` (nodes change places in their column so that fewer links cross) and `"descending"`/`"ascending"` (by value). By default nodes still keep the order of the data. [More info](https://docs.amcharts.com/v5/charts/flow-charts/sankey-diagram/#node-sort-order).
+
+### Changed
+- Accessibility, TAB order: focusable data comes first, then legend items, then scrollbars, zoom buttons and other controls (default theme sets `tabindexOrder` `1` on legend items and `2` on controls), instead of the order elements were created in.
+
+### Fixed
+- Stock chart: the date range selector's "From" and "To" labels and the settings modal's "Reset to default" link put their translations into the page without HTML sanitation.
+- `Label` with `html` ignored `textAlign`, and the root's `direction`: lines of wrapped HTML were always aligned to the start of the page's direction.
+- `XYChart`: an axis's `start` and `end` settings were reset to the full range when the chart had a scrollbar.
+- JSON plugin: a config that failed to parse left the objects built before the failure running, which caused errors on every frame.
+- JSON plugin: the columns of a column series' axis range (`"__parseLogic": "seriesAxisRange"`) couldn't be styled; they now take `"columns"`, as a line series' range takes `"fills"` and `"strokes"`.
+
+### Security
+- JSON plugin: a config parsed without `trusted: true` could change objects shared by the whole page, and through that run script. Only the `parse()` call's own `trusted` option now makes a config trusted. Severity: medium. Affected: 5.22.0 to 5.25.3; earlier versions have no protection from untrusted configs. If you parse configs from users or other sites, update to 5.25.4.
+
+
 ## [5.25.3] - 2026-12-16
 
 ### Fixed

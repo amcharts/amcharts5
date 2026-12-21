@@ -7,6 +7,7 @@ import { Color } from "../../core/util/Color";
 import { ColorSet } from "../../core/util/ColorSet";
 import { Percent } from "../../core/util/Percent";
 import { Template } from "../../core/util/Template";
+import type { IDisposer } from "../../core/util/Disposer";
 import { List } from "../../core/util/List";
 import { ListData } from "../../core/util/Data";
 
@@ -44,6 +45,10 @@ function isChartData(value: unknown): boolean {
 	}
 	if (value === null || typeof value !== "object") {
 		return true;
+	}
+	// Writing into one of these would change every object or list in the page
+	if (value === Object.prototype || value === Array.prototype) {
+		return false;
 	}
 	const proto = Object.getPrototypeOf(value);
 	return proto === Object.prototype || proto === null || $type.isArray(value)
@@ -266,12 +271,15 @@ function mergeExistingAxisRange<E extends Entity>(entity: E, parsed: IParsedEnti
 }
 
 
-function constructEntity<E extends Entity>(root: Root, parsed: IParsedEntity<E>): E | object {
+function constructEntity<E extends Entity>(root: Root, parsed: IParsedEntity<E>, made?: Array<IDisposer>): E | object {
 	if (!parsed.construct) {
 		return parsed.value;
 	}
 
 	const entity = parsed.construct.new(root, parsed.settings || {}) as E;
+	if (made) {
+		made.push(entity);
+	}
 
 	mergeEntity(entity, parsed);
 
@@ -289,6 +297,8 @@ class ParserState {
 	protected _resources: { [name: string]: unknown } | undefined;
 	protected _trusted: boolean;
 	protected _warned: { [message: string]: boolean } = {};
+	// Everything this parse built, to dispose if it fails
+	protected _made: Array<IDisposer> = [];
 
 	constructor(updateTargets: "strict" | "soft" = "strict", root?: Root, resources?: { [name: string]: unknown }, trusted: boolean = false) {
 		this._updateTargets = updateTargets;
@@ -307,6 +317,7 @@ class ParserState {
 				get: () => {
 					if (!colors) {
 						colors = ColorSet.new(root, {});
+						this._made.push(colors);
 					}
 					return colors;
 				}
@@ -326,6 +337,23 @@ class ParserState {
 			&& old.className === type;
 	}
 
+
+	/**
+	 * Disposes everything the parse built, newest first.
+	 */
+	disposeMade(): void {
+		const made = this._made;
+		this._made = [];
+		for (let i = made.length - 1; i >= 0; i--) {
+			if (!made[i].isDisposed()) {
+				// One that was left broken doesn't keep the rest from going
+				try {
+					made[i].dispose();
+				}
+				catch (e) { }
+			}
+		}
+	}
 
 	afterParse(): void {
 		this._delayed.forEach((f) => {
@@ -368,9 +396,16 @@ class ParserState {
 					const subpath = path[i];
 
 					// Supports `#foo.get("bar")` and `#foo.get('bar')` syntax
-					const parsed = /get\((["'])([^\1]*)\1\)/.exec(subpath);
+					const parsed = /^get\((["'])([^"']*)\1\)$/.exec(subpath);
 					// and `@colors.getIndex(3)`
 					const index = /^getIndex\((\d+)\)$/.exec(subpath);
+
+					// The key this step reads, `get('__proto__')` included
+					if (!this._trusted && isPrivateKey(parsed ? parsed[2] : (index ? "" : subpath))) {
+						this._refuse("\"" + value + "\" stops at \"" + subpath + "\": a ref goes only through chart objects and data.");
+						object = REFUSED;
+						break;
+					}
 
 					if (parsed) {
 						object = object.get(parsed[2]);
@@ -382,7 +417,7 @@ class ParserState {
 						object = object[subpath];
 					}
 
-					if (!this._trusted && (isPrivateKey(subpath) || !isChartData(object))) {
+					if (!this._trusted && !isChartData(object)) {
 						this._refuse("\"" + value + "\" stops at \"" + subpath + "\": a ref goes only through chart objects and data.");
 						object = REFUSED;
 					}
@@ -413,7 +448,7 @@ class ParserState {
 			return;
 		}
 
-		const promise = classes[name as keyof IClasses];
+		const promise = $object.hasKey(classes, name as keyof IClasses) ? classes[name as keyof IClasses] : undefined;
 
 		if (promise == null) {
 			throw new Error("Unknown object type `" + name + "`");
@@ -660,7 +695,7 @@ class ParserState {
 							// "soft" mode a same-type target is merged into instead (falls
 							// through to the merge branch below).
 						} else if (parsed.construct && !this._softMerges(old, parsed.type)) {
-							(entity as any)[key] = constructEntity(root, parsed);
+							(entity as any)[key] = constructEntity(root, parsed, this._made);
 
 							// Merge into existing Entity
 						} else if (old instanceof Entity) {
@@ -680,7 +715,7 @@ class ParserState {
 							(entity as any)[key] = parsed.value;
 
 						} else {
-							(entity as any)[key] = constructEntity(root, parsed);
+							(entity as any)[key] = constructEntity(root, parsed, this._made);
 						}
 					}
 				};
@@ -887,7 +922,8 @@ class ParserState {
 
 				// Set series range settings
 				if (seriesRange) {
-					["fills", "strokes", "graphics"].forEach((targetKey: string) => {
+					// A line series' range has fills and strokes, a column series' columns
+					["fills", "strokes", "graphics", "columns"].forEach((targetKey: string) => {
 						if (seriesRange[targetKey] !== undefined && value[targetKey] !== undefined) {
 							value[targetKey].__parse = true;
 							const parsedSetting = this.parse(root, value[targetKey], refs);
@@ -946,7 +982,7 @@ class ParserState {
 
 			return {
 				index: parsed.index,
-				value: constructEntity(root, parsed) as Sprite,
+				value: constructEntity(root, parsed, this._made) as Sprite,
 			};
 		}
 	}
@@ -1000,7 +1036,7 @@ class ParserState {
 					$array.each($object.keys(pendingSettings), (key) => {
 						const parsed = this.parseValue(root, pendingSettings[key], refs);
 						if (parsed.value !== REFUSED) {
-							(entity as any).set(key, parsed.isValue ? parsed.value : constructEntity(root, parsed));
+							(entity as any).set(key, parsed.isValue ? parsed.value : constructEntity(root, parsed, this._made));
 						}
 					});
 				});
@@ -1015,7 +1051,7 @@ class ParserState {
 					$array.each($object.keys(selfSettings), (key) => {
 						const parsed = this.parseValue(root, selfSettings[key], newRefs);
 						if (parsed.value !== REFUSED) {
-							(entity as any).set(key, parsed.isValue ? parsed.value : constructEntity(root, parsed));
+							(entity as any).set(key, parsed.isValue ? parsed.value : constructEntity(root, parsed, this._made));
 						}
 					});
 				});
@@ -1113,7 +1149,7 @@ class ParserState {
 					value: Color.fromAny(value.value),
 				};
 
-			} else if (registry.geometryFunctions[value.type as string]) {
+			} else if ($object.hasKey(registry.geometryFunctions, value.type as string)) {
 				// A shape stored as the call that made it (GeoRectangle, GeoCircle)
 				const args: any = {};
 				$object.each(value as any, (key, arg) => {
@@ -1157,7 +1193,7 @@ class ParserState {
 			return parsed.value;
 
 		} else {
-			return constructEntity<E>(root, parsed);
+			return constructEntity<E>(root, parsed, this._made);
 		}
 	}
 }
@@ -1204,7 +1240,8 @@ export interface IParseSettings {
 	 *
 	 * By default a config is data, so one from users or other sites cannot run
 	 * script: refs and `properties` go only through chart objects and plain
-	 * data, and the `root` section sets only what [[ChartSerializer]] writes.
+	 * data, and the `root` section sets only the properties [[ChartSerializer]]
+	 * writes, no private settings, and cannot turn `sanitizeHTML` off.
 	 * Anything left out is named in a console warning.
 	 *
 	 * @default false
@@ -1258,7 +1295,15 @@ export class JsonParser {
 	 * @return            A promise of the object the config builds, usually the chart
 	 */
 	async parse<E extends Entity>(object: unknown, settings: IParseSettings = {}): Promise<E> {
-		const state = new ParserState(settings.updateTargets, this._root, settings.resources, settings.trusted);
+		// Only the caller's own options count, so that a key added to
+		// Object.prototype can't switch on `trusted`
+		const options: IParseSettings = Object.create(null);
+		$array.each($object.keys(settings), (key) => {
+			(options as any)[key] = settings[key];
+		});
+		settings = options;
+
+		const state = new ParserState(settings.updateTargets, this._root, settings.resources, settings.trusted === true);
 
 		// Plugins with content of their own (an Annotator, say) are built after
 		// the chart, and only if their class can be loaded: without the plugin,
@@ -1285,6 +1330,21 @@ export class JsonParser {
 
 		await state.parseAsync(object);
 
+		// A failed parse leaves nothing behind: half-built entities would still
+		// be processed by the root on every frame
+		try {
+			return this._build<E>(state, object, settings, plugins);
+		}
+		catch (e) {
+			state.disposeMade();
+			throw e;
+		}
+	}
+
+	/**
+	 * @ignore
+	 */
+	protected _build<E extends Entity>(state: ParserState, object: unknown, settings: IParseSettings, plugins: Array<any>): E {
 		// Apply the top-level `root` config section to the `Root` object before
 		// the chart is parsed. Only the top-level entry is treated this way
 		// (nested parsing never inspects `root`), and the key is ignored by the

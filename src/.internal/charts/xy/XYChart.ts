@@ -1413,6 +1413,12 @@ export class XYChart extends SerialChart {
 				if (scrollbarX) {
 					this._placeScrollbar("scrollbarX", scrollbarX, this.topAxesContainer, this.bottomAxesContainer);
 
+					// Starts at the axes' zoom, so that its first range doesn't reset it
+					const axis = this.xAxes.getIndex(0);
+					if (axis && !scrollbarX.isUserSetting("start") && !scrollbarX.isUserSetting("end")) {
+						this._handleAxisSelection(axis, true);
+					}
+
 					this._pushPropertyDisposer("scrollbarX", scrollbarX.events.on("rangechanged", (e) => {
 						this._handleScrollbar(this.xAxes, e.start, e.end, e.grip);
 					}))
@@ -1453,6 +1459,12 @@ export class XYChart extends SerialChart {
 				}
 				if (scrollbarY) {
 					this._placeScrollbar("scrollbarY", scrollbarY, this.rightAxesContainer, this.leftAxesContainer, true);
+
+					// Starts at the axes' zoom, so that its first range doesn't reset it
+					const axis = this.yAxes.getIndex(0);
+					if (axis && !scrollbarY.isUserSetting("start") && !scrollbarY.isUserSetting("end")) {
+						this._handleAxisSelection(axis, true);
+					}
 
 					this._pushPropertyDisposer("scrollbarY", scrollbarY.events.on("rangechanged", (e) => {
 						this._handleScrollbar(this.yAxes, e.start, e.end, e.grip);

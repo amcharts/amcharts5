@@ -778,18 +778,26 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 		let value = dataItem.get("value")!;
 		let endValue = dataItem.get("endValue");
 
-		let position = this.valueToPosition(value);
+		// a range set by its share of the axis
+		const relative = dataItem.get("position");
+		const endRelative = dataItem.get("endPosition");
+
+		let position = $type.isNumber(relative) ? this._relativeToPosition(relative) : this.valueToPosition(value);
 
 		let endPosition = position;
 		let fillEndPosition = this.valueToPosition(value + this.getPrivate("step")!);
 
-		if ($type.isNumber(endValue)) {
+		if ($type.isNumber(endRelative)) {
+			endPosition = this._relativeToPosition(endRelative);
+			fillEndPosition = endPosition;
+		}
+		else if ($type.isNumber(endValue)) {
 			endPosition = this.valueToPosition(endValue);
 			fillEndPosition = endPosition;
 		}
 
 		if (dataItem.get("isRange")) {
-			if (endValue == null) {
+			if (endValue == null && endRelative == null) {
 				fillEndPosition = position;
 			}
 		}
@@ -901,6 +909,16 @@ export class ValueAxis<R extends AxisRenderer> extends Axis<R> {
 		else {
 			return Math.pow(Math.E, (position * ((Math.log(max) * Math.LOG10E - Math.log(min) * Math.LOG10E)) + Math.log(min) * Math.LOG10E) / Math.LOG10E);
 		}
+	}
+
+	// A share of the axis, such as a range's `position`. On a logarithmic axis, a share of the values
+	protected _relativeToPosition(relative: number): number {
+		if (this.get("logarithmic")) {
+			const min = this.getPrivate("min")!;
+			const max = this.getPrivate("max")!;
+			return this.valueToPosition(min + (max - min) * relative);
+		}
+		return relative;
 	}
 
 	/**

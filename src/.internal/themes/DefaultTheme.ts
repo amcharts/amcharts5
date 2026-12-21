@@ -295,7 +295,9 @@ export class DefaultTheme extends Theme {
 			ariaChecked: true,
 			focusable: true,
 			ariaLabel: language.translate("Press ENTER to toggle"),
-			role: "checkbox"
+			role: "checkbox",
+			// TAB order: after the data (0), before the controls (2)
+			tabindexOrder: 1
 		});
 
 		{
@@ -845,7 +847,8 @@ export class DefaultTheme extends Theme {
 			x: p100,
 			role: "button",
 			ariaLabel: language.translate("Zoom Out"),
-			layer: 30
+			layer: 30,
+			tabindexOrder: 2
 		});
 
 		{
@@ -1108,7 +1111,8 @@ export class DefaultTheme extends Theme {
 		});
 
 		this.rule("Button", ["scrollbar"]).setAll({
-			exportable: false
+			exportable: false,
+			tabindexOrder: 2
 		});
 
 		{
@@ -1132,7 +1136,8 @@ export class DefaultTheme extends Theme {
 				role: "slider",
 				ariaLive: "polite",
 				position: "absolute",
-				draggable: true
+				draggable: true,
+				tabindexOrder: 2
 			});
 
 			setColor(rule, "fill", ic, "secondaryButton");
@@ -1342,7 +1347,8 @@ export class DefaultTheme extends Theme {
 		r("Button", ["zoomtools"]).setAll({
 			marginTop: 1,
 			marginBottom: 2,
-			role: "button"
+			role: "button",
+			tabindexOrder: 2
 		})
 
 		r("Button", ["zoomtools", "plus"]).setAll({

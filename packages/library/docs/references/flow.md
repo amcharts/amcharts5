@@ -119,6 +119,7 @@ series.appear(1000);
 | `nodeAlign` | `"left" \| "right" \| "center" \| "justify"` | Node alignment |
 | `nodeWidth` | number | Width of nodes in pixels (default: 10) |
 | `nodePadding` | number | Gap between nodes (default: 10) |
+| `nodeSort` | `null \| "auto" \| "descending" \| "ascending"` \| function | Node order in each column: `null` (default) keeps the data order, `"auto"` moves nodes so that fewer links cross, `"descending"`/`"ascending"` sort by value |
 | `linkSort` | function \| null | Custom link sort, `null` for no sorting |
 
 ### Link colors and highlighting connected links

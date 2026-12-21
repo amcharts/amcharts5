@@ -6,6 +6,7 @@
 |-------|-------------|-------|
 |d3-array|Mike Bostock|[ISC](https://github.com/d3/d3-array/blob/main/LICENSE)|
 |d3-chord|Mike Bostock|[ISC](https://github.com/d3/d3-chord/blob/main/LICENSE)|
+|d3-ease|Mike Bostock, Robert Penner|[ISC, BSD-3-Clause](https://github.com/d3/d3-ease/blob/main/LICENSE)|
 |d3-force|Mike Bostock|[ISC](https://github.com/d3/d3-force/blob/main/LICENSE)|
 |d3-geo|Mike Bostock|[ISC](https://github.com/d3/d3-geo/blob/main/LICENSE)|
 |d3-hierarchy|Mike Bostock|[ISC](https://github.com/d3/d3-hierarchy/blob/main/LICENSE)|

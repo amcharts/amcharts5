@@ -13,6 +13,9 @@ We review every report, but cannot reply to each one. We get back to you if we
 need more details, or once a fix is made. We do not offer bug bounties or other
 payouts.
 
+How we handle reports, fixes and disclosure:
+https://www.amcharts.com/report-vulnerability/
+
 ## Which versions get fixes
 
 Fixes go into the latest release of amCharts 5. Earlier releases are not
