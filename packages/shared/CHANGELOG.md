@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
-## [5.25.6] - 2026-12-23
+## [5.26.0] - 2026-12-23
 
 ### Added
 - amCharts AI Kit (`plugins/ai`), for products whose own AI assistant makes and changes charts: a JSON Schema of chart configs, `checkConfig()` that lists a config's mistakes in plain words, `LiveChart` that applies changes to a chart on screen with undo, allows pictures and links only from the page's own site and keeps HTML inside the chart, and ready tool definitions and instructions for AI models. `plugins/ai-server.mjs` loads in Node without a bundler. Example: `examples/ai-chat` in the GitHub repository.
