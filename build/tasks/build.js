@@ -1,5 +1,7 @@
 const $path = require("path");
 const { cp, cpMaybe, rm, readdir, readFile, writeFile, tsc } = require("../util");
+const { copyFileSync } = require("fs");
+const buildAiServer = require("./build-ai-server");
 
 async function writePackage(state) {
 	const root = JSON.parse(await readFile(state.path("package.json")));
@@ -50,6 +52,7 @@ async function copyDirs(state, output) {
 
 module.exports = async (state) => {
 	await state.task("version");
+	await state.task("generate-ai-schema");
 
 	const output = state.path("dist", "es2015");
 
@@ -69,6 +72,10 @@ module.exports = async (state) => {
 		removeMapFiles($path.join(output, "themes")),*/
 		copyDirs(state, output),
 	]);
+
+	// The AI plugin's schema as a file, for editors and other tools
+	copyFileSync(state.path("tmp", "ai", "amcharts5.schema.json"), $path.join(output, "amcharts5.schema.json"));
+	await buildAiServer(state, output);
 
 	await writePackage(state);
 };

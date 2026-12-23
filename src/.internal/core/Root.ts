@@ -645,6 +645,11 @@ export class Root implements IDisposer {
 	 * @ignore
 	 */
 	public _computedSettings: { [K in keyof IRootSettings]?: boolean } = {};
+
+	// What `_addGuard()` added, and all their URL checks in one
+	protected _guards: Array<{ check?: (url: string) => boolean }> = [];
+	protected _urlCheck: ((url: string) => boolean) | undefined;
+	protected _htmlContained: boolean = false;
 	protected _isDirty: boolean = false;
 	protected _isDirtyParents: boolean = false;
 	protected _isDirtyAnimation: boolean = false;
@@ -1202,6 +1207,7 @@ export class Root implements IDisposer {
 			htmlElementContainer.style.overflow = "hidden";
 		}
 		this._inner.appendChild(htmlElementContainer);
+		this._containHTML();
 
 		if (this._a11yD !== true) {
 
@@ -1558,6 +1564,7 @@ export class Root implements IDisposer {
 		if (this._htmlElementContainer) {
 			this._htmlElementContainer.style.overflow = settings.tooltipContainerBounds ? "" : "hidden";
 		}
+		this._containHTML();
 
 		// Accessibility can only be disabled, never re-enabled on a live `Root`.
 		if (settings.accessible === false) {
@@ -3806,7 +3813,87 @@ export class Root implements IDisposer {
 	 * @ignore
 	 */
 	public _sanitizeHTML(html: string): string {
-		return this._settings.sanitizeHTML ? $utils.sanitizeHTML(html) : html;
+		const check = this._urlCheck;
+		// content under a guard is sanitized also where sanitizing is off
+		if (check) {
+			return $utils.sanitizeHTML(html, check);
+		}
+		return this._settings.sanitizeHTML || this._guards.length ? $utils.sanitizeHTML(html) : html;
+	}
+
+	/**
+	 * Treats what the chart shows as untrusted until the disposer is called:
+	 * its HTML is sanitized even if `sanitizeHTML` is `false`, and stays
+	 * inside the chart. With a check, each URL the chart loads or links to is
+	 * checked too: pictures, map images, links of data items, and what its HTML
+	 * loads or links to. A URL a check refuses is left out. Used by the AI
+	 * Kit's `LiveChart`.
+	 *
+	 * @ignore
+	 * @param   check  Whether a URL may be used; any, if left out
+	 * @return         Disposer that removes the guard
+	 */
+	public _addGuard(check?: (url: string) => boolean): IDisposer {
+		const guards = this._guards;
+		const guard = { check };
+		const update = () => {
+			const list: Array<(url: string) => boolean> = [];
+			$array.each(guards, (one) => {
+				if (one.check) {
+					list.push(one.check);
+				}
+			});
+			// a new function each time, as sanitized HTML is kept per check
+			this._urlCheck = list.length ? (url: string) => list.every((one) => one(url)) : undefined;
+			this._containHTML();
+		};
+		guards.push(guard);
+		update();
+		return new Disposer(() => {
+			$array.remove(guards, guard);
+			update();
+		});
+	}
+
+	// Under a guard, HTML can't leave the chart, not even with `position: fixed`
+	protected _containHTML(): void {
+		const container = this._htmlElementContainer;
+		const on = this._guards.length > 0;
+		// a root that was never guarded is left as it is
+		if (container && (on || this._htmlContained)) {
+			this._htmlContained = on;
+			const bounds = this._settings.tooltipContainerBounds;
+			container.style.setProperty("contain", on ? "layout" : "");
+			container.style.clipPath = on && bounds ? `inset(${-(bounds.top || 0)}px ${-(bounds.right || 0)}px ${-(bounds.bottom || 0)}px ${-(bounds.left || 0)}px)` : "";
+		}
+	}
+
+	/**
+	 * Whether the chart may load or link to a URL.
+	 *
+	 * @ignore
+	 * @param   url  URL
+	 * @return       `false` if a check added with `_addGuard()` refuses it
+	 */
+	public _allowUrl(url: string): boolean {
+		return !this._urlCheck || this._urlCheck(url);
+	}
+
+	/**
+	 * Whether the chart may use a CSS value, such as a cursor: `false` if it
+	 * loads a URL a check refuses.
+	 *
+	 * @ignore
+	 * @param   value  CSS value
+	 * @return         Whether it may be used
+	 */
+	public _allowCss(value: string): boolean {
+		const check = this._urlCheck;
+		if (!check) {
+			return true;
+		}
+		const urls = $utils.cssURLs(value);
+		return !!urls && urls.every(check);
 	}
 
 	public _setHTMLContent(target: Container, html: string): void {

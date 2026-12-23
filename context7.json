@@ -3,7 +3,7 @@
   "url": "https://context7.com/amcharts/amcharts5",
   "public_key": "pk_5fOM9sdiZtN1a10eiUFSR",
   "projectTitle": "amCharts 5",
-  "description": "JavaScript/TypeScript charts and maps: XY, pie, maps with 670+ geodata maps, stock, Gantt, hierarchy, flow (Sankey, chord), radar, timeline, word cloud, Venn. Canvas or SVG. Charts can be built from JSON configs. Free with a small logo; a licence removes it.",
+  "description": "JavaScript/TypeScript charts and maps: XY, pie, maps with 670+ geodata maps, stock, Gantt, hierarchy, flow (Sankey, chord), radar, timeline, word cloud, Venn. Canvas or SVG. Charts can be built from JSON configs. The AI Kit (plugins/ai) lets a product's own AI assistant make and change charts. Free with a small logo; a licence removes it.",
   "folders": ["packages/library", "integrations", "packages/geodata"],
   "excludeFolders": ["src", "build"],
   "excludeFiles": [],

@@ -1839,7 +1839,9 @@ export abstract class Sprite extends Entity {
 		}
 
 		if (this.isDirty("cursorOverStyle")) {
-			display.cursorOverStyle = this.get("cursorOverStyle");
+			const cursor = this.get("cursorOverStyle");
+			// a cursor picture from a site the page doesn't allow is left out
+			display.cursorOverStyle = cursor && !this._root._allowCss(cursor) ? undefined : cursor;
 		}
 
 		if (this.isDirty("hoverOnFocus")) {

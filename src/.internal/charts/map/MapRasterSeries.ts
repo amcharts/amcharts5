@@ -559,7 +559,7 @@ export class MapRasterSeries extends MapSeries {
 		this._deleteTexture(raster);
 		this._raster.markDirtyKey("draw");
 
-		if (src) {
+		if (src && this._root._allowUrl(src)) {
 			const image = new Image();
 			image.crossOrigin = this.get("cors", "anonymous");
 			image.src = src;

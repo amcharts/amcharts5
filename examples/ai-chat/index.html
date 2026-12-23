@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Chart chat - amCharts 5 and Claude</title>
+	<style>
+		* { box-sizing: border-box; }
+		body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #222; display: flex; height: 100vh; }
+		#chart { flex: 1; min-width: 0; margin: 16px; }
+		#chat { width: 380px; display: flex; flex-direction: column; border-left: 1px solid #ddd; background: #fafafa; }
+		#log { flex: 1; overflow-y: auto; padding: 16px; }
+		.message { margin: 0 0 12px; white-space: pre-wrap; }
+		.user { background: #e8eefc; padding: 8px 12px; border-radius: 8px; }
+		.step { color: #777; font-size: 13px; }
+		.problem { color: #b3261e; font-size: 13px; }
+		form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #ddd; }
+		textarea { flex: 1; height: 60px; resize: none; font: inherit; padding: 6px 8px; }
+		button { font: inherit; padding: 0 14px; }
+		@media (max-width: 800px) {
+			body { flex-direction: column; }
+			#chart { height: 55vh; flex: none; }
+			#chat { width: auto; flex: 1; border-left: none; border-top: 1px solid #ddd; }
+		}
+	</style>
+</head>
+<body>
+	<div id="chart"></div>
+	<div id="chat">
+		<div id="log">
+			<p class="message step">Ask for a chart of your numbers, then ask for changes: "make the bars green", "add a legend", "show it as a pie".</p>
+		</div>
+		<form id="form">
+			<textarea id="input" placeholder="Monthly sales: Jan 120, Feb 145, Mar 100. Show them as columns."></textarea>
+			<button id="send">Send</button>
+		</form>
+	</div>
+
+	<script src="/amcharts5/index.js"></script>
+	<script src="/amcharts5/xy.js"></script>
+	<script src="/amcharts5/percent.js"></script>
+	<script src="/amcharts5/radar.js"></script>
+	<script src="/amcharts5/hierarchy.js"></script>
+	<script src="/amcharts5/flow.js"></script>
+	<script src="/amcharts5/map.js"></script>
+	<script src="/amcharts5/geodata/worldLow.js"></script>
+	<script src="/amcharts5/themes/Animated.js"></script>
+	<script src="/amcharts5/plugins/ai.js"></script>
+	<script>
+		const ai = am5plugins_ai;
+		const root = am5.Root.new("chart");
+		root.setThemes([am5themes_Animated.new(root)]);
+
+		// Draws the configs Claude writes and applies its changes, with undo
+		const live = ai.LiveChart.new(root);
+
+		// The conversation, as the Messages API takes it. Claude's turns are
+		// kept exactly as they came back, thinking blocks included.
+		const messages = [];
+
+		const log = document.getElementById("log");
+		const input = document.getElementById("input");
+		const sendButton = document.getElementById("send");
+
+		function show(text, kind) {
+			const p = document.createElement("p");
+			p.className = "message " + kind;
+			p.textContent = text;
+			log.appendChild(p);
+			log.scrollTop = log.scrollHeight;
+			return p;
+		}
+
+		const STEPS = {
+			create_chart: "Drawing the chart",
+			update_chart: "Changing the chart",
+			get_chart_config: "Reading the chart",
+			check_chart_config: "Checking a config",
+			undo_chart_change: "Undoing the last change",
+		};
+
+		async function askClaude() {
+			const response = await fetch("/chat", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ messages }),
+			});
+			const reply = await response.json();
+			if (!response.ok) {
+				throw new Error(reply.error);
+			}
+			return reply;
+		}
+
+		async function send(text) {
+			messages.push({ role: "user", content: text });
+
+			// Claude may call several tools in a row, such as a change that the
+			// checker refuses and then the fixed change
+			for (let turn = 0; turn < 10; turn++) {
+				const waiting = show("...", "step");
+				let reply;
+				try {
+					reply = await askClaude();
+				}
+				finally {
+					waiting.remove();
+				}
+				messages.push({ role: "assistant", content: reply.content });
+
+				for (const block of reply.content) {
+					if (block.type === "text" && block.text.trim()) {
+						show(block.text, "");
+					}
+				}
+
+				if (reply.stop_reason === "refusal") {
+					show("Claude declined this request.", "problem");
+					return;
+				}
+
+				const calls = reply.content.filter((block) => block.type === "tool_use");
+				if (calls.length === 0) {
+					return;
+				}
+
+				// Run the tools on the chart and send their answers back together
+				const results = [];
+				for (const call of calls) {
+					show(STEPS[call.name] || call.name, "step");
+					let result;
+					if (reply.stop_reason === "max_tokens") {
+						// The answer was cut off, so this call's input is incomplete
+						result = { text: "This call was cut off before its input was complete: the config is too long. Make it shorter, for example with less data.", isError: true };
+					}
+					else {
+						result = await ai.runTool(live, call.name, call.input);
+					}
+					if (result.isError) {
+						show(result.text, "problem");
+					}
+					results.push({ type: "tool_result", tool_use_id: call.id, content: result.text, is_error: result.isError });
+				}
+				messages.push({ role: "user", content: results });
+			}
+			show("Stopped after 10 steps.", "problem");
+		}
+
+		document.getElementById("form").addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const text = input.value.trim();
+			// one message at a time: the next waits in the box
+			if (!text || sendButton.disabled) {
+				return;
+			}
+			input.value = "";
+			show(text, "user");
+			sendButton.disabled = true;
+			try {
+				await send(text);
+			}
+			catch (error) {
+				show(error.message, "problem");
+			}
+			finally {
+				sendButton.disabled = false;
+				input.focus();
+			}
+		});
+
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" && !event.shiftKey) {
+				event.preventDefault();
+				document.getElementById("form").requestSubmit();
+			}
+		});
+	</script>
+</body>
+</html>

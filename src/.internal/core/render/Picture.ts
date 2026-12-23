@@ -137,7 +137,7 @@ export class Picture extends Sprite {
 
 	protected _load() {
 		const src = this.get("src");
-		if (src) {
+		if (src && this._root._allowUrl(src)) {
 			const image = new Image();
 			image.crossOrigin = this.get("cors", "anonymous");
 			image.src = src!;

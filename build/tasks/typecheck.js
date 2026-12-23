@@ -9,5 +9,6 @@ async function tscCheck(cwd, config) {
 }
 
 module.exports = async (state) => {
+	await state.task("generate-ai-schema");
 	await tscCheck(state.cwd, "tsconfig.json");
 };

@@ -1265,7 +1265,7 @@ export abstract class Series extends Component {
 	public openUrl(dataItem: DataItem<this["_dataItemSettings"]>) {
 		const url = dataItem.get("url");
 		// a script url would run code in the chart's page, not go anywhere
-		if (url && !/^(javascript|data|vbscript):/i.test(String(url).replace(/[\s\x00-\x1f]/g, ""))) {
+		if (url && !/^(javascript|data|vbscript):/i.test(String(url).replace(/[\s\x00-\x1f]/g, "")) && this._root._allowUrl(String(url))) {
 			const target = this.get("linkTarget", "_self");
 			window.open(url, target, target == "_blank" ? "noopener" : undefined);
 		}

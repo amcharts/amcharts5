@@ -55,8 +55,36 @@ function isChartData(value: unknown): boolean {
 		|| value instanceof Settings || value instanceof Template || value instanceof List || value instanceof Color || value instanceof Percent;
 }
 
+// The parts of a chart object an untrusted config configures: what else an
+// object holds (methods, events, its own values, data it was given) stays as it is
+function isPart(value: unknown): boolean {
+	return value instanceof Settings || value instanceof Template || value instanceof List;
+}
+
+// What may take the place of an object's part: a list is added to, not replaced
+// (data only by other data), a template or chart object only by another one
+function canReplace(old: unknown, value: unknown): boolean {
+	if (old instanceof ListData) {
+		return value instanceof ListData;
+	}
+	if (old instanceof List) {
+		return false;
+	}
+	if (old instanceof Template) {
+		return value instanceof Template;
+	}
+	if (old instanceof Settings) {
+		return value instanceof Settings;
+	}
+	return true;
+}
+
 // The `root` properties an untrusted config can set: the ones the serializer writes
 const ROOT_PROPERTIES = ["locale", "utc", "fps", "tabindex", "numberFormatter", "dateFormatter", "durationFormatter", "interfaceColors"];
+
+// The `root` settings the page decides: how far outside the chart tooltips and
+// HTML reach, and how the root is sized and drawn
+const PAGE_ROOT_SETTINGS = ["tooltipContainerBounds", "calculateSize", "renderer"];
 
 // What a refused ref gives: the key, item or child it is in is then left out
 const REFUSED = {};
@@ -297,13 +325,15 @@ class ParserState {
 	protected _resources: { [name: string]: unknown } | undefined;
 	protected _trusted: boolean;
 	protected _warned: { [message: string]: boolean } = {};
+	protected _onWarning: ((message: string) => void) | undefined;
 	// Everything this parse built, to dispose if it fails
 	protected _made: Array<IDisposer> = [];
 
-	constructor(updateTargets: "strict" | "soft" = "strict", root?: Root, resources?: { [name: string]: unknown }, trusted: boolean = false) {
+	constructor(updateTargets: "strict" | "soft" = "strict", root?: Root, resources?: { [name: string]: unknown }, trusted: boolean = false, onWarning?: (message: string) => void) {
 		this._updateTargets = updateTargets;
 		this._resources = resources;
 		this._trusted = trusted;
+		this._onWarning = onWarning;
 		// "@root" for every config, e.g. "@root.interfaceColors.get('background')"
 		if (root) {
 			this._globalRefs.push({ "@root": root });
@@ -363,9 +393,19 @@ class ParserState {
 
 	// Says once per parse what an untrusted config was not allowed to do
 	protected _refuse(message: string): void {
+		this._warn(message, " If the config is your own, parse it with `trusted: true`.");
+	}
+
+	// Says once per parse what in the config does nothing, to `onWarning` or
+	// the console
+	protected _warn(message: string, consoleHint: string = ""): void {
 		if (!this._warned[message]) {
 			this._warned[message] = true;
-			console.warn("JsonParser: " + message + " If the config is your own, parse it with `trusted: true`.");
+			if (this._onWarning) {
+				this._onWarning(message);
+			} else {
+				console.warn("JsonParser: " + message + consoleHint);
+			}
 		}
 	}
 
@@ -391,9 +431,11 @@ class ParserState {
 				const path = value.split(/\./g);
 
 				let object = lookupRef(refs, path[0], fallback);
+				let last: unknown;
 
 				for (let i = 1; i < path.length && object !== REFUSED; ++i) {
 					const subpath = path[i];
+					last = object;
 
 					// Supports `#foo.get("bar")` and `#foo.get('bar')` syntax
 					const parsed = /^get\((["'])([^"']*)\1\)$/.exec(subpath);
@@ -421,6 +463,13 @@ class ParserState {
 						this._refuse("\"" + value + "\" stops at \"" + subpath + "\": a ref goes only through chart objects and data.");
 						object = REFUSED;
 					}
+				}
+
+				// A ref that leads to nothing: often a setting read as a property
+				if (object === undefined && path.length > 1) {
+					const step = path[path.length - 1];
+					const setting = last instanceof Entity && /^[A-Za-z_$][\w$]*$/.test(step) && !(step in last);
+					this._warn("\"" + value + "\" is empty" + (setting ? ": \"" + step + "\" is a setting, read with get: \"" + path.slice(0, -1).join(".") + ".get('" + step + "')\"." : "."));
 				}
 
 				return {
@@ -454,7 +503,12 @@ class ParserState {
 			throw new Error("Unknown object type `" + name + "`");
 		}
 
-		this._cache[name] = await promise() as typeof Entity;
+		try {
+			this._cache[name] = await promise() as typeof Entity;
+		} catch (e) {
+			// With script tags, the class is in its chart type's file, which may not be loaded
+			throw new Error("Couldn't load `" + name + "`: with script tags, load its chart type's file (xy.js, percent.js, map.js...) first. " + e);
+		}
 	}
 
 	cacheClass(name: string): Promise<void> {
@@ -657,7 +711,8 @@ class ParserState {
 			const rawValue = object[key];
 
 			return (entity: object) => {
-				if (!this._trusted && (isPrivateKey(key) || !isChartData(entity))) {
+				// A template takes only settings, states and adapters
+				if (!this._trusted && (isPrivateKey(key) || !(entity instanceof Settings || entity instanceof List))) {
 					this._refuse("\"" + key + "\" is not set: a config sets only public properties of chart objects and data.");
 					return;
 				}
@@ -674,6 +729,19 @@ class ParserState {
 						? (entity as any).get(key)
 						: entity[key]) as unknown;
 
+					// What the object works and is disposed with stays as it is
+					if (!this._trusted && old != null && !isPart(old)) {
+						this._refuse("\"" + key + "\" is not set: a config configures an object's lists, templates and chart objects, not its methods, events or values.");
+						return;
+					}
+					const replaces = (value: unknown): boolean => {
+						if (this._trusted || canReplace(old, value)) {
+							return true;
+						}
+						this._refuse("\"" + key + "\" is not replaced: a list is added to, and a chart object or template is replaced only by another one.");
+						return false;
+					};
+
 					if (old) {
 						if (parsed.isValue) {
 							// Merge Array into List
@@ -683,11 +751,16 @@ class ParserState {
 								}
 								else {
 									$array.each(parsed.value, (value) => {
-										(old as any).push(value);
+										// A list of chart objects takes only chart objects
+										if (!this._trusted && old instanceof List && !(value instanceof Settings)) {
+											this._refuse("\"" + key + "\" holds chart objects: a plain value isn't added to it.");
+										} else {
+											(old as any).push(value);
+										}
 									});
 								}
 
-							} else {
+							} else if (replaces(parsed.value)) {
 								(entity as any)[key] = parsed.value;
 							}
 
@@ -695,7 +768,9 @@ class ParserState {
 							// "soft" mode a same-type target is merged into instead (falls
 							// through to the merge branch below).
 						} else if (parsed.construct && !this._softMerges(old, parsed.type)) {
-							(entity as any)[key] = constructEntity(root, parsed, this._made);
+							if (replaces(parsed.construct.prototype)) {
+								(entity as any)[key] = constructEntity(root, parsed, this._made);
+							}
 
 							// Merge into existing Entity
 						} else if (old instanceof Entity) {
@@ -860,8 +935,9 @@ class ParserState {
 		const settings = config.settings;
 		if (isObject(settings) && $object.keys(settings).length > 0) {
 			$object.each(settings, (key, value) => {
-				if (!this._trusted && (isPrivateKey(key as string) || (key === "sanitizeHTML" && value !== true))) {
-					this._refuse("root setting \"" + (key as string) + "\" is not set" + (key === "sanitizeHTML" ? ": a config cannot turn HTML sanitizing off." : "."));
+				const page = PAGE_ROOT_SETTINGS.indexOf(key as string) !== -1;
+				if (!this._trusted && (isPrivateKey(key as string) || page || (key === "sanitizeHTML" && value !== true))) {
+					this._refuse("root setting \"" + (key as string) + "\" is not set" + (key === "sanitizeHTML" ? ": a config cannot turn HTML sanitizing off." : page ? ": the page sets it." : "."));
 					return;
 				}
 
@@ -1239,15 +1315,27 @@ export interface IParseSettings {
 	 * the [[Root]], `sanitizeHTML` included.
 	 *
 	 * By default a config is data, so one from users or other sites cannot run
-	 * script: refs and `properties` go only through chart objects and plain
-	 * data, and the `root` section sets only the properties [[ChartSerializer]]
-	 * writes, no private settings, and cannot turn `sanitizeHTML` off.
-	 * Anything left out is named in a console warning.
+	 * script: refs go only through chart objects and plain data, `properties`
+	 * configure only an object's lists, templates and chart objects, and the
+	 * `root` section sets only the properties [[ChartSerializer]] writes, no
+	 * private settings and none the page decides (`tooltipContainerBounds`,
+	 * `calculateSize`, `renderer`), and cannot turn `sanitizeHTML` off.
+	 * Anything left out is named in a warning (see `onWarning`).
 	 *
 	 * @default false
 	 * @since 5.22.0
 	 */
 	trusted?: boolean;
+
+	/**
+	 * Called with what the parser leaves out or can't resolve, such as a ref
+	 * that leads to nothing, in place of a console warning. Refs in bullets
+	 * are resolved as the bullets are made, so it may be called after
+	 * `parse()` has finished.
+	 *
+	 * @since 5.26.0
+	 */
+	onWarning?: (message: string) => void;
 }
 
 /**
@@ -1303,7 +1391,7 @@ export class JsonParser {
 		});
 		settings = options;
 
-		const state = new ParserState(settings.updateTargets, this._root, settings.resources, settings.trusted === true);
+		const state = new ParserState(settings.updateTargets, this._root, settings.resources, settings.trusted === true, settings.onWarning);
 
 		// Plugins with content of their own (an Annotator, say) are built after
 		// the chart, and only if their class can be loaded: without the plugin,

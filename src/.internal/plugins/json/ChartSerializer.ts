@@ -28,6 +28,9 @@ import * as $object from "../../core/util/Object";
 import * as $type from "../../core/util/Type";
 import * as $array from "../../core/util/Array";
 
+// Root settings the page decides: how far tooltips reach, sizing and the renderer
+const PAGE_ROOT_SETTINGS = ["tooltipContainerBounds", "calculateSize", "renderer"];
+
 export interface IChartSerializerSettings extends ISerializerSettings {
 
 	/**
@@ -39,7 +42,8 @@ export interface IChartSerializerSettings extends ISerializerSettings {
 
 	/**
 	 * Adds a `root` section with what was configured on the [[Root]], such as
-	 * its settings, formatters and locale.
+	 * its settings, formatters and locale. Settings the page decides
+	 * (`renderer`, `tooltipContainerBounds`, `calculateSize`) are left out.
 	 *
 	 * @default false
 	 * @since 5.20.2
@@ -304,8 +308,8 @@ export class ChartSerializer extends Serializer {
 		// itself
 		const settings: any = {};
 		$object.each(root.settings, (key: any, value: any) => {
-			// The renderer is a runtime choice (and a class), not chart configuration
-			if (!root._computedSettings[key] && key !== "renderer") {
+			// What the page decides, not the chart; the JSON plugin skips these too
+			if (!root._computedSettings[key] && PAGE_ROOT_SETTINGS.indexOf(key) === -1) {
 				settings[key] = value;
 			}
 		});

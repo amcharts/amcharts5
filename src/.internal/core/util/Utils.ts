@@ -980,8 +980,58 @@ function safeURL(value: string, attribute: string, element: string): boolean {
 // The values an SVG animation sets
 const animatedValues: { [name: string]: boolean } = { values: true, to: true, from: true, by: true };
 
+// Attributes read as CSS, where url() loads a file
+const cssAttributes: { [name: string]: boolean } = { style: true, fill: true, stroke: true, filter: true, mask: true, "clip-path": true, "marker-start": true, "marker-mid": true, "marker-end": true, cursor: true, values: true, to: true, from: true, by: true };
+
+/**
+ * The URLs a CSS value loads: in `url()`, and the strings of `image-set()`
+ * and similar functions. `undefined` when that can't be told for sure.
+ *
+ * @ignore
+ * @param   value  CSS value or declarations
+ * @return         URLs
+ */
+export function cssURLs(value: string): Array<string> | undefined {
+	if (value.indexOf("(") === -1) {
+		return [];
+	}
+	// an escape or a comment can hide url(, and a line break can end a string early
+	if (/\\|\/\*/.test(value) || (/[\n\r\f]/.test(value) && /["']/.test(value))) {
+		return undefined;
+	}
+	const strings = /(?:image-set|image|cross-fade|src)\s*\(/i.test(value);
+	const urls: Array<string> = [];
+	value.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))|"([^"]*)"|'([^']*)'/gi, (_match, a, b, c, d, e) => {
+		if (a != null || b != null || c != null) {
+			urls.push(a ?? b ?? c);
+		}
+		else if (strings) {
+			urls.push(d ?? e);
+		}
+		return "";
+	});
+	return urls;
+}
+
+// Each URL an attribute loads or links to; undefined when that can't be told
+function attributeURLs(key: string, value: string): Array<string> | undefined {
+	if (key == "srcset" || key == "imagesrcset") {
+		return $array.map(value.split(","), (part) => part.trim().split(/\s+/)[0]);
+	}
+	if (key == "ping" || key == "archive" || key == "attributionsrc") {
+		return value.split(/[\s,]+/);
+	}
+	if (urlAttributes[key]) {
+		return [value];
+	}
+	if (cssAttributes[key]) {
+		return cssURLs(value);
+	}
+	return [];
+}
+
 // Cleans the attributes; false when the element has to go
-function cleanAttributes(element: Element, name: string): boolean {
+function cleanAttributes(element: Element, name: string, allowURL?: (url: string) => boolean): boolean {
 	const attributes = element.attributes;
 	if (attributes.length > 200) {
 		return false;
@@ -1002,7 +1052,18 @@ function cleanAttributes(element: Element, name: string): boolean {
 				}
 			});
 		}
-		if (!remove && urlAttributes[key] && !safeURL(value, key, name)) {
+		// a URL the page doesn't allow, when it limits them
+		let refused = false;
+		if (!remove && allowURL) {
+			const urls = attributeURLs(key, value);
+			refused = !urls;
+			$array.each(urls || [], (url) => {
+				if (!allowURL(url)) {
+					refused = true;
+				}
+			});
+		}
+		if (!remove && ((urlAttributes[key] && !safeURL(value, key, name)) || refused)) {
 			if (key == "href") {
 				attribute.value = "#";
 			}
@@ -1017,7 +1078,7 @@ function cleanAttributes(element: Element, name: string): boolean {
 	return true;
 }
 
-function cleanNode(parent: Node): void {
+function cleanNode(parent: Node, allowURL?: (url: string) => boolean): void {
 	// A form's own properties can be replaced by its fields, so nothing is read from one
 	const nodes = Array.prototype.slice.call(parent.childNodes) as Array<Node>;
 	$array.each(nodes, (node) => {
@@ -1028,11 +1089,11 @@ function cleanNode(parent: Node): void {
 			const element = node as Element;
 			const name = element.localName.toLowerCase();
 			const target = (element.getAttribute("attributeName") || "").replace(/\s+/g, "").toLowerCase();
-			if (blockedHTMLElements[name] || (animationElements[name] && (/href$/.test(target) || target.indexOf("on") === 0)) || !cleanAttributes(element, name)) {
+			if (blockedHTMLElements[name] || (animationElements[name] && (/href$/.test(target) || target.indexOf("on") === 0)) || !cleanAttributes(element, name, allowURL)) {
 				parent.removeChild(element);
 			}
 			else {
-				cleanNode(element);
+				cleanNode(element, allowURL);
 			}
 		}
 		else if (node.nodeType !== 3) {
@@ -1045,19 +1106,19 @@ function cleanNode(parent: Node): void {
 // A document without a window: nothing parsed into it loads or runs
 let inertDocument: Document | undefined;
 
-function sanitizeOnce(html: string): string {
+function sanitizeOnce(html: string, allowURL?: (url: string) => boolean): string {
 	if (!inertDocument) {
 		inertDocument = document.implementation.createHTMLDocument("");
 	}
 	// Parsed in a div, as the HTML goes into one on the page
 	const holder = inertDocument.createElement("div");
 	holder.innerHTML = html;
-	cleanNode(holder);
+	cleanNode(holder, allowURL);
 	return holder.innerHTML;
 }
 
-function sanitizeStable(html: string): string {
-	let result = sanitizeOnce(html);
+function sanitizeStable(html: string, allowURL?: (url: string) => boolean): string {
+	let result = sanitizeOnce(html, allowURL);
 	if (result === html) {
 		// Already what parsing gives, so parsing it again gives the same
 		return result;
@@ -1065,7 +1126,7 @@ function sanitizeStable(html: string): string {
 	// Parsing the result again must give the same: a change means the markup
 	// would mean something else on the page, so it is cleaned again
 	for (let i = 0; i < 3; i++) {
-		const again = sanitizeOnce(result);
+		const again = sanitizeOnce(result, allowURL);
 		if (again === result) {
 			return result;
 		}
@@ -1074,8 +1135,10 @@ function sanitizeStable(html: string): string {
 	return result.replace(/</g, "&lt;");
 }
 
-// Recent results, as the same tooltip or label HTML is set again and again
+// Recent results, as the same tooltip or label HTML is set again and again;
+// a set of its own for each URL check
 const sanitizedHTML: Map<string, string> = new Map();
+const checkedHTML: WeakMap<(url: string) => boolean, Map<string, string>> = new WeakMap();
 
 /**
  * Removes the parts of an HTML string that can run script or take over the
@@ -1097,15 +1160,21 @@ const sanitizedHTML: Map<string, string> = new Map();
  * * inline styles that smuggle in scripts via `expression()`, `javascript:`,
  *   `behavior`, or `-moz-binding` are removed, and so are comments.
  *
+ * With `allowURL`, each URL the HTML loads or links to (`src`, `srcset`,
+ * `href`, `url()` in styles...) goes to it, as the browser decoded it. One it
+ * refuses is removed, and a link's becomes `#`; so is a style with an escape,
+ * as what it loads can't be told.
+ *
  * [[Root]] applies it to the HTML it puts on the page (`html` and `labelHTML`
  * settings, HTML tooltips, modals, export menu labels, stock toolbar labels),
  * unless its `sanitizeHTML` setting is `false`.
  *
  * @since 5.19.0
- * @param   html  Source HTML
- * @return        Sanitized HTML
+ * @param   html      Source HTML
+ * @param   allowURL  Whether a URL may stay
+ * @return            Sanitized HTML
  */
-export function sanitizeHTML(html: string): string {
+export function sanitizeHTML(html: string, allowURL?: (url: string) => boolean): string {
 	if (html == null || html === "") {
 		return html;
 	}
@@ -1117,23 +1186,31 @@ export function sanitizeHTML(html: string): string {
 	if (typeof document === "undefined") {
 		return html.replace(/</g, "&lt;");
 	}
-	const cached = sanitizedHTML.get(html);
+	let cache = sanitizedHTML;
+	if (allowURL) {
+		cache = checkedHTML.get(allowURL)!;
+		if (!cache) {
+			cache = new Map();
+			checkedHTML.set(allowURL, cache);
+		}
+	}
+	const cached = cache.get(html);
 	if (cached !== undefined) {
 		return cached;
 	}
 	let result: string;
 	try {
-		result = sanitizeStable(html);
+		result = sanitizeStable(html, allowURL);
 	}
 	catch (e) {
 		// Markup that breaks the cleaning is shown as text
 		result = html.replace(/</g, "&lt;");
 	}
 	if (html.length < 10000) {
-		if (sanitizedHTML.size >= 200) {
-			sanitizedHTML.delete(sanitizedHTML.keys().next().value!);
+		if (cache.size >= 200) {
+			cache.delete(cache.keys().next().value!);
 		}
-		sanitizedHTML.set(html, result);
+		cache.set(html, result);
 	}
 	return result;
 }

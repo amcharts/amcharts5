@@ -129,7 +129,7 @@ export class PicturePattern extends Pattern {
 
 	protected _load() {
 		const src = this.get("src");
-		if (src) {
+		if (src && this._root._allowUrl(src)) {
 			const image = new Image();
 			//image.crossOrigin = "Anonymous";
 			image.src = src!;

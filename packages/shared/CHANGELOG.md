@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
 Please note, that this project, while following numbering syntax, it DOES NOT
 adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
+## [5.25.6] - 2026-12-23
+
+### Added
+- amCharts AI Kit (`plugins/ai`), for products whose own AI assistant makes and changes charts: a JSON Schema of chart configs, `checkConfig()` that lists a config's mistakes in plain words, `LiveChart` that applies changes to a chart on screen with undo, allows pictures and links only from the page's own site and keeps HTML inside the chart, and ready tool definitions and instructions for AI models. `plugins/ai-server.mjs` loads in Node without a bundler. Example: `examples/ai-chat` in the GitHub repository.
+- JSON plugin: `onWarning` setting of `JsonParser.parse()` receives the parser's warnings, such as a ref that comes out empty (`"@series.fill"` instead of `"@series.get('fill')"`). Without it they go to the console.
+
+### Changed
+- JSON plugin: a config naming a class whose script file isn't loaded now says so, instead of failing with a cryptic error.
+- JSON plugin: unless `trusted`, a config's `properties` configure only an object's lists, templates and chart objects. A config can no longer change an object's methods or own values, or data the page passed in (such as a geodata pack), or leave a chart that can't be disposed. A config of your own that needs more can be parsed with `trusted: true`.
+- JSON plugin: unless `trusted`, a config's `root` section can't set `tooltipContainerBounds`, `calculateSize` or `renderer`: the page decides these.
+- JSON plugin: `ChartSerializer` with `includeRoot` leaves out `tooltipContainerBounds` and `calculateSize`, as it already did `renderer`.
+
+
 ## [5.25.4] - 2026-12-21
 
 ### Added

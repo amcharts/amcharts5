@@ -1,0 +1,13 @@
+{
+  "name": "amcharts5-ai-chat",
+  "private": true,
+  "description": "A chat that builds and changes an amCharts 5 chart with Claude",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@amcharts/amcharts5": "latest",
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
+}

@@ -64,6 +64,10 @@ npm package or load it with script tags, as below.
   `https://mcp.amcharts.com/mcp`, gives them the docs, examples and map files;
   in Claude, install the [amCharts 5 plugin](https://claude.ai/customize/plugins/id/88417dfb-479c-409d-8571-796c3a299aac%40anthropic-plugin-directory),
   which adds the server and a short skill that uses it.
+* **Charts from your product's AI assistant**: the amCharts AI Kit
+  (`plugins/ai`) gives a model the tools and instructions to make and change
+  charts as JSON configs, checks what it writes, and draws the result with
+  undo. [`examples/ai-chat`](examples/ai-chat) is a working chat with Claude.
 
 
 ## Install
@@ -88,9 +92,9 @@ also load them from `node_modules` or from jsDelivr or unpkg, all from one
 version:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/xy.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/themes/Animated.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/xy.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/themes/Animated.js"></script>
 ```
 
 When you bundle amCharts yourself, keep code splitting on. The export plugin
@@ -170,8 +174,8 @@ guides for
 and [others](https://docs.amcharts.com/v5/getting-started/integrations/).
 
 The [package README](packages/shared/README.md) has the list of chart types
-and their modules, where the examples are, charts from JSON, SVG, and how to
-use amCharts with AI coding agents.
+and their modules, where the examples are, charts from JSON, SVG, how to use
+amCharts with AI coding agents, and charts from your own AI assistant.
 
 
 ## What is in this repository
@@ -181,6 +185,7 @@ use amCharts with AI coding agents.
 | `src/` | The library, in TypeScript |
 | `examples/shared/` | The bundled examples, one folder each |
 | `examples/thumbs/` | A picture of each example |
+| `examples/ai-chat/` | A chat that makes and changes a chart with Claude, using the AI Kit. It is not in the npm package |
 | `packages/shared/` | What ships beside the code: README, changelog, license |
 | `packages/library/` | `AGENTS.md` and `docs/`, for AI coding agents |
 | `packages/script/` | `START-HERE.html`, the first page of the zip download |

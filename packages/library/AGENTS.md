@@ -78,6 +78,7 @@ the same name.
 | `@amcharts/amcharts5/plugins/exporting` | `am5plugins_exporting` | `plugins/exporting.js` |
 | `@amcharts/amcharts5/plugins/json` | `am5plugins_json` | `plugins/json.js` |
 | `@amcharts/amcharts5/element` (defines `<am5-chart>`) | `am5element` | `element.js` (after `plugins/json.js`) |
+| `@amcharts/amcharts5/plugins/ai` | `am5plugins_ai` | `plugins/ai.js` |
 | `@amcharts/amcharts5/locales/de_DE` | `am5locales_de_DE` | `locales/de_DE.js` |
 
 ## Plain HTML, no bundler
@@ -87,14 +88,14 @@ package has them in `dist/`. From an npm CDN, pin the version and load every
 file from it:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/xy.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/themes/Animated.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/themes/ResponsiveMax.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/xy.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/themes/Animated.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/themes/ResponsiveMax.js"></script>
 ```
 
 The same files are at `node_modules/@amcharts/amcharts5/dist/`, on unpkg
-(`https://unpkg.com/@amcharts/amcharts5@5.25.4/dist/index.js`) and on the
+(`https://unpkg.com/@amcharts/amcharts5@5.26.0/dist/index.js`) and on the
 amCharts CDN (`https://cdn.amcharts.com/lib/5/index.js`). A sandbox that allows
 scripts only from npm CDNs (jsDelivr, unpkg) can use the first two. Use plain
 script tags, not `type="module"`: the lazy parts (the exporting plugin's PDF,
@@ -176,6 +177,46 @@ series.data.setAll(data);
   returns a promise of `{ root, chart }`; the events are `ready` and `error`.
   The example `misc-chart-element` shows it.
 
+## An AI assistant that makes charts
+
+The amCharts AI Kit (`@amcharts/amcharts5/plugins/ai`) is for products whose own AI
+assistant makes or changes charts. Use it only when the project is building such
+an assistant. For a chart in the project's own code, write code or a JSON
+config as described above.
+
+* `checkConfig(config)` lists a JSON config's mistakes in plain words, with
+  "did you mean", for the model to fix. It also returns the `classes` and
+  `geodata` the config names, which the page has to load. `amcharts5.schema.json`
+  at the package's top is the JSON Schema of configs (npm package only; the zip
+  and the CDN have `plugins/ai.js`).
+* `LiveChart.new(root)` draws a config with `load()` and changes the chart
+  shown with `update()`, from JSON Patch operations. It checks each one first,
+  keeps the viewer's zoom and hidden series, and has `undo()`.
+* `getTools(format)` gives the tool definitions (`"anthropic"`, `"openai"`,
+  `"openai-responses"`, `"mcp"` or `"json"`), `instructions` the text for the
+  model, and `runTool(live, name, input)` runs a tool call on a `LiveChart`.
+* On a server, import `@amcharts/amcharts5/plugins/ai-server.mjs`: the same
+  without `LiveChart` and `runTool`, as plain ES modules that Node loads
+  without a bundler (npm package only).
+* The kit calls no AI service and sends nothing anywhere: your server talks to
+  the model provider. Tool definitions come in several formats; we test with
+  Claude.
+* Give each `LiveChart` a `Root` of its own: while its chart is shown, the URL
+  and HTML rules below apply to everything on that `Root`.
+* What the model writes is untrusted: text it reads can steer it. `LiveChart`
+  builds configs in the JSON plugin's safe mode, so they can't run script, and
+  refuses configs over `maxSize` or nested deeper than `maxDepth`. Pictures,
+  map images and links may point only at the page's own site and `data:`
+  images, unless `allowedUrls` lists other sites (`["*"]` allows any). A
+  config with another address is refused, and an address that data fills in
+  later is left out when the chart shows it. HTML from a config stays inside
+  the chart, where it can still show any text. Give the page a Content
+  Security Policy too (`img-src`, `connect-src`). The checker finds mistakes; it isn't a security control.
+* Between releases, the config format and the tool names stay compatible; the
+  instructions and the checker's messages may improve in any release.
+
+[`examples/ai-chat`](https://github.com/amcharts/amcharts5/tree/master/examples/ai-chat) is a working chat with Claude.
+
 Charts are drawn on canvas unless the root is created with
 `{ renderer: am5.SVGRenderer }`.
 
@@ -220,5 +261,11 @@ there.
   wrong setting names. They need TypeScript 5.0 or later.
 * Do not invent a setting. If it is not in `docs/`, an example or the typings,
   it does not exist.
+* Check a JSON config you wrote with the AI Kit's checker, from the
+  project's folder (needs the npm package):
+
+  ```sh
+  node --input-type=module -e "import { checkConfig } from '@amcharts/amcharts5/plugins/ai-server.mjs'; import { readFileSync } from 'node:fs'; const r = checkConfig(JSON.parse(readFileSync('config.json', 'utf8'))); const all = [...r.errors, ...r.warnings]; all.forEach((m) => console.log(m)); if (!all.length) console.log('OK')"
+  ```
 * Keep the amCharts logo unless the project has a commercial license; removing
   it without one breaks the license (see `LICENSE`).

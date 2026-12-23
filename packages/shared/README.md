@@ -64,10 +64,10 @@ from `node_modules/@amcharts/amcharts5/dist/` or from an npm CDN such as
 jsDelivr or unpkg:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/xy.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/themes/Animated.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.25.4/dist/themes/ResponsiveMax.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/xy.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/themes/Animated.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts5@5.26.0/dist/themes/ResponsiveMax.js"></script>
 ```
 
 Load every file from the same version, with plain script tags (not
@@ -250,6 +250,9 @@ Charts are drawn on canvas. To draw one as SVG instead, create its root with
 
 ## Using amCharts with AI coding agents
 
+This section is about agents that write your code. For an AI assistant inside
+your own product, see [the next section](#charts-from-your-own-ai-assistant).
+
 The library carries what an agent needs, so that it works from these files and
 not from what it remembers:
 
@@ -289,6 +292,31 @@ with the docs, the API reference, 290+ working examples and the map files, at
 There is also a [skill](https://github.com/amcharts/amcharts5-skill) for
 coding agents, amCharts 5 is on [Context7](https://context7.com/amcharts/amcharts5),
 and there is [more about amCharts and AI](https://docs.amcharts.com/v5/ai/).
+
+
+## Charts from your own AI assistant
+
+If your product has an AI assistant, the amCharts AI Kit
+(`@amcharts/amcharts5/plugins/ai`) lets it make and change charts for your
+users. It is part of the library at no extra cost, under the same license: the
+logo rule is the same as for any chart.
+
+It gives the model its tools and instructions, checks what the model writes and
+tells it the mistakes in plain words, and draws the chart with undo. Charts are
+built as data, not code: a config can't run script, and loads pictures and
+links only from your own site unless you allow others.
+
+The kit calls no AI service and sends nothing anywhere. Your server talks to
+the model provider you choose. Tool definitions come in the formats of the
+Claude API, the OpenAI APIs and MCP; we test with Claude.
+
+This is not the MCP server above: that one helps coding agents write amCharts
+code. The kit runs inside your product.
+
+See "An AI assistant that makes charts" in `AGENTS.md`, and
+[`examples/ai-chat`](https://github.com/amcharts/amcharts5/tree/master/examples/ai-chat),
+a working chat with Claude. It needs Node.js and an Anthropic API key, and is
+not in the npm package.
 
 
 ## License

@@ -7,6 +7,9 @@ adhere to [Semantic Versioning](http://semver.org/spec/v2.0.0.html) rules.
 
 ## [UNRELEASED] - ????-??-??
 
+### Changed
+- Loads amCharts 5.26.0.
+
 
 ## [5.0.11] - 2026-12-21
 

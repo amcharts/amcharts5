@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "@amcharts/amcharts5",
-  "version": "5.25.4",
+  "version": "5.26.0",
   "author": "amCharts <contact@amcharts.com> (https://www.amcharts.com/)",
   "description": "JavaScript and TypeScript charts and maps: XY, pie, map, stock, Gantt, hierarchy, flow, radar and timeline charts, on canvas or as SVG",
   "homepage": "https://docs.amcharts.com/v5/",
@@ -31,7 +31,10 @@
     "canvas",
     "svg",
     "javascript",
-    "typescript"
+    "typescript",
+    "ai",
+    "llm",
+    "json-schema"
   ],
   "sideEffects": [
     "**/map.js",
@@ -49,6 +52,7 @@
     "run-example": "node build/build.js -- run-example",
     "typecheck": "node build/build.js -- typecheck",
     "generate-classes": "node build/build.js -- generate-classes",
+    "generate-ai-schema": "node build/build.js -- generate-ai-schema",
     "generate:geojson": "node build/generate-geojson.js"
   },
   "dependencies": {
